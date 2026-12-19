@@ -1,0 +1,5 @@
+import {
+  "dizaoyechenzui-bit/rowanchor",
+}
+
+pkgtype(kind: "executable")

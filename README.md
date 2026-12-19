@@ -1,7 +1,99 @@
 # RowAnchor
 
-Carry manual notes onto a freshly generated table without attaching them to the wrong person.
+**Keep manual notes attached to the correct record after a CSV refresh.** A MoonBit library with a small CLI and an offline browser demo.
 
-An order number can be recycled. A row number can move. RowAnchor only carries a note when the ID is unique on both sides, a second identity field agrees and the target is empty. Each input note gets its own decision. Conflicting notes stay intact for review.
+表格重新导出后，顺序可能变，编号也可能被再次分配。RowAnchor 先按业务键查找唯一行，再用独立字段核对身份。只有两步都通过，才逐个处理备注单元格。无法确定时保留新表原值，另列出复核原因。
 
-Run `moon test` from the repository root. MIT licensed. All examples use synthetic data.
+## 一分钟试运行
+
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download/)，在仓库根目录执行以下命令。核心库和示例只使用 MoonBit 标准库。
+
+```sh
+moon test
+moon run cmd/example
+```
+
+[示例源码](cmd/example/main.mbt) 有三行调度记录。运行后应看到 `applied=1 unchanged=0 review=2`，接着输出新表和复核清单。
+
+| 调度位 | 新版变化 | 结果 |
+| --- | --- | --- |
+| 01 | 货单 A 移到末行 | 备注随它移到末行 |
+| 02 | 货单 B 换成 D | 留空，记为 `identity_changed` |
+| 03 | 货单 C 在新表已有不同备注 | 保留新版 `main door`，记为 `conflict` |
+
+### 离线网页
+
+另需 Node.js 22 或更新版本和 npm，无需安装 npm 依赖。已在 MoonBit v1.0.0-rc2、moon 0.1.20261207、Node.js 24.14.0 上验证。
+
+```sh
+npm run demo
+```
+
+打开生成的 `dist/RowAnchor.html`。它将编译后的 MoonBit 模块和示例打包在一个文件中，无需服务器。点击「出差排班」看编号复用，再切换到「仓库盘点」看主动清空与并发编辑。也可以读入本机 UTF-8 文件，展开「列名设置」后核对自己的表。网页仅预览前 100 条数据，下载包含全部结果。浏览器文本框可能统一换行符，需要保留原换行时请读取文件并避免手改。
+
+### 命令行
+
+先运行 `npm run build`。以下命令分别只打印统计、写入全新目录、对照原始版处理修改。
+
+```sh
+node rowanchor.mjs --layout examples/travel/layout.json --edited examples/travel/edited.csv --fresh examples/travel/fresh.csv --check
+
+node rowanchor.mjs --layout examples/travel/layout.json --edited examples/travel/edited.csv --fresh examples/travel/fresh.csv --out travel-result
+
+node rowanchor.mjs --layout examples/stock/layout.json --base examples/stock/base.csv --edited examples/stock/edited.csv --fresh examples/stock/fresh.csv --out stock-result
+```
+
+- 出差样例应得到 `{"applied":2,"unchanged":1,"review":5}`，盘点样例应得到 `{"applied":2,"unchanged":1,"review":1}`。统计单位是手填表里的备注单元格。
+- 退出码 **0** 表示无需复核，**3** 表示运行成功但需要人工复核，**2** 表示出错。上面三个命令预期都返回 **3**。
+- `--check` 不写文件。`--out` 拒绝现有路径，输出 `refreshed.csv`、`review.csv`、`audit.csv`，最后才写 `totals.json`。写入中断时可能留下部分文件，请换新目录重试。
+- 复核清单和完整记录包含列名、手填表和新表的物理起始行号、判定码。表头从第 1 行算起。无法确定唯一目标时新表行号留空。审计文件省略编号和备注正文，分享前仍应检查列名。
+
+## 选择列和合并策略
+
+```json
+{
+  "keys": ["desk", "slot"],
+  "checks": ["trip"],
+  "notes": ["note", "owner"]
+}
+```
+
+`keys` 指定业务键，`checks` 指定独立、稳定的身份依据，`notes` 指定要迁移的列。三组都必须非空，列名不能重复。组合字段按长度分隔，保留前导零、空格、大小写。若业务键和核对字段都能被复用，程序无法识别换人，请先改选可靠字段。
+
+默认各表都要具备配置的列。新导出缺备注列时，可在配置中增加 `"append_missing_notes": true`，只在新表末尾按配置顺序补缺列，并将新增单元格视为空。键、核对字段和其他输入表仍严格验证。
+
+| 输入 | 写入条件 |
+| --- | --- |
+| 手填表 + 新表 | 只将非空备注补入空单元格。空串才算空，空格会保留 |
+| 原始版 + 手填表 + 新表 | 原始版是手填之前的快照。仅当手填值相对原始版变动，且新表仍为原值时写入。允许主动清空。两边改成相同值时无需再写 |
+
+新表决定输出行序、列序和非备注值。只出现在新表里的行保持原样。缺行不会触发删除。每条手填记录的每个备注列都有一个结果，先验证身份，再判断内容。
+
+| 判定码 | 处理 |
+| --- | --- |
+| `applied` | 已写入或主动清空 |
+| `already_present` / `unedited` / `no_note` | 内容已相同、手填值未改、两表模式没有备注 |
+| `missing_id` / `missing_guard` | 业务键或核对字段不完整 |
+| `duplicate_source` / `duplicate_target` / `duplicate_baseline` | 相应表中编号不唯一 |
+| `missing_target` / `missing_baseline` | 新表或原始版找不到记录 |
+| `identity_changed` / `conflict` | 身份不符或备注冲突 |
+
+## 实现和边界
+
+- [MoonBit 公共接口](pkg.generated.mbti) 包括内存数组接口 `carry`、`rebase` 和 CSV 接口 `refresh`。后者返回 `Result[Report, Problem]`。用 `report.audit_csv()` 获取待复核项，用 `report.audit_csv(review_only=false)` 查看所有判定。
+- [CSV 解析器](csv.mbt) 支持逗号分隔、文件开头 UTF-8 BOM、双引号转义和引号内换行。输出全部加引号，记录间使用 CRLF。重复表头、字段数不齐或引号错误将终止处理。
+- 只处理文本 CSV。不会保留工作簿样式，也不会求值或移除公式。**含不可信内容时，请按纯文本导入，避免表格软件执行公式。** 所有输入在内存处理，大型文件请先小规模试跑。
+- [JS 接口](bridge/api.mbt) 只负责参数和结果转换。命令行和网页共用同一套 MoonBit 判定逻辑。
+
+## 验证
+
+```sh
+npm test
+moon test --target wasm
+```
+
+`npm test` 运行 Wasm GC 和 JavaScript 目标测试、命令行集成测试、700 轮随机输入对照与重放、64 种三方修改组合。可选的[浏览器测试](test/browser.py)需要 Python Playwright 和 Chromium。构建网页后执行 `python test/browser.py`，也可用环境变量 `BROWSER_CHANNEL=msedge` 选择已安装的 Edge。
+
+## 来源与许可
+
+独立实现，示例全部为合成数据。未移植其他项目代码。开发使用 OpenAI Codex 辅助完成实现、测试和文档。[MIT License](LICENSE)。
