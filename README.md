@@ -4,7 +4,11 @@
 
 表格重新导出后，顺序可能变，编号也可能被再次分配。RowAnchor 先按业务键查找唯一行，再用独立字段核对身份。只有两步都通过，才逐个处理备注单元格。无法确定时保留新表原值，另列出复核原因。
 
-## 一分钟试运行
+**[下载离线演示 RowAnchor.html](https://github.com/dizaoyechenzui-bit/RowAnchor/raw/refs/heads/main/demo/RowAnchor.html)** · 保存到电脑后用浏览器打开，无需安装。若浏览器显示源码，请到[文件页](demo/RowAnchor.html)点右上角的「Download raw file」。
+
+点「视频审片」看镜头 S01 和 S02。前者换了位置，原意见跟了过去。后者换了版本，旧意见留在「待核对」里。点「用自己的表格」就能换上自己的 CSV，文件留在本机。
+
+## 从源码试运行
 
 安装 [MoonBit 工具链](https://www.moonbitlang.com/download/)，在仓库根目录执行以下命令。核心库和示例只使用 MoonBit 标准库。
 
@@ -111,6 +115,8 @@ moon test --target wasm
 ```
 
 `npm test` 运行 Wasm GC 和 JavaScript 目标测试、命令行集成测试、700 轮随机输入对照与重放、64 种三方修改组合。可选的[浏览器测试](test/browser.py)需要 Python Playwright 和 Chromium。构建网页后执行 `python test/browser.py`，也可用环境变量 `BROWSER_CHANNEL=msedge` 选择已安装的 Edge。
+
+发布版本由 `npm run snapshot` 生成。它从 `MOON_HOME`（默认 `~/.moon`）读取本次构建使用的 MoonBit 核心库许可和声明，内嵌至 `demo/RowAnchor.html`。使用 `python test/browser.py --snapshot` 可直接验证仓库内的离线文件。
 
 ## 来源与许可
 

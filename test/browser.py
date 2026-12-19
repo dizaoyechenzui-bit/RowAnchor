@@ -5,6 +5,7 @@ from pathlib import Path
 import csv
 import io
 import os
+import sys
 from tempfile import TemporaryDirectory
 
 from playwright.sync_api import sync_playwright
@@ -20,7 +21,12 @@ def check(browser, folder):
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("request", lambda r: requests.append(r.url[:50])
             if r.url.startswith(("http://", "https://")) else None)
-    page.goto((Path(__file__).resolve().parents[1] / "dist/RowAnchor.html").as_uri())
+    snapshot = "--snapshot" in sys.argv
+    directory = "demo" if snapshot else "dist"
+    page.goto((Path(__file__).resolve().parents[1] / directory / "RowAnchor.html").as_uri())
+    if snapshot:
+        assert "MIT License" in page.locator("main > details pre").text_content()
+        assert "Apache License" in page.locator("main > details pre").text_content()
     page.on("dialog", lambda d: d.accept())
 
     def text(selector):
