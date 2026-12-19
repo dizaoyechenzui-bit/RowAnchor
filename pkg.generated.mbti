@@ -3,6 +3,7 @@ package "dizaoyechenzui-bit/rowanchor"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -69,6 +70,8 @@ pub(all) struct Report {
   csv : String
   changes : Array[Change]
 }
+pub fn Report::audit_csv(Self, review_only? : Bool) -> String
+pub fn Report::totals(Self) -> Totals
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Status {
@@ -85,6 +88,15 @@ pub(all) enum Status {
   Unedited
   MissingBaseline
   DuplicateBaseline
+}
+pub fn Status::code(Self) -> String
+pub fn Status::needs_review(Self) -> Bool
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Totals {
+  applied : Int32
+  unchanged : Int32
+  review : Int32
 }
 
 // Type aliases
