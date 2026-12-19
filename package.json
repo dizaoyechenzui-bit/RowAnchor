@@ -1,0 +1,12 @@
+{
+  "name": "rowanchor-local",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "moon build --release --target js",
+    "test": "moon test && moon test --target js && npm run build && node --test test/*.test.mjs"
+  }
+}

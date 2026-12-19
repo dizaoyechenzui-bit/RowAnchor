@@ -1,0 +1,53 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
+
+const here = fileURLToPath(new URL('..', import.meta.url))
+const fixture = name => join(here, 'examples', 'travel', name)
+function run(t, overrides={}) {
+  const dir = mkdtempSync(join(tmpdir(),'rowanchor-test-'))
+  t.after(() => rmSync(dir,{recursive:true,force:true}))
+  const out = join(dir,'results')
+  const args = {layout:fixture('layout.json'),edited:fixture('edited.csv'),fresh:fixture('fresh.csv'),out,...overrides}
+  const invoke = () => spawnSync(process.execPath,
+    [join(here,'rowanchor.mjs'), ...Object.entries(args).flatMap(([k,v]) => ['--'+k,v])], {encoding:'utf8'})
+  return {args, invoke, out, dir}
+}
+
+test('protect inputs, preserve target order and create a separate review file', t => {
+  const {invoke,out} = run(t)
+  const r = invoke()
+  assert.equal(r.status,3,r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout),{applied:2,unchanged:1,review:5})
+  const file = join(out,'refreshed.csv')
+  const content = readFileSync(file,'utf8')
+  assert.ok(content.includes('"T-99","西","007","G712","",""'))
+  assert.ok(content.includes('"G903","宁","西门集合, 带证件"'))
+  assert.equal(readFileSync(join(out,'review.csv'),'utf8').includes('宁'),false)
+  assert.equal(invoke().status,2)
+  assert.equal(readFileSync(file,'utf8'),content)
+})
+
+test('reject invalid UTF-8 before making any output',t => {
+  const {args,invoke,out,dir} = run(t)
+  args.fresh = join(dir,'bad.csv')
+  writeFileSync(args.fresh,Buffer.from([255,254,255]))
+  assert.equal(invoke().status,2)
+  assert.equal(existsSync(out),false)
+})
+
+test('an explicit baseline enables safe deletion',t => {
+  const {args,invoke,out,dir} = run(t)
+  const header = 'desk,slot,trip,note,owner\n'
+  args.fresh = args.base = join(dir,'base.csv')
+  args.edited = join(dir,'corrected.csv')
+  writeFileSync(args.base,header+'D,02,A,old,Pat')
+  writeFileSync(args.edited,header+'D,02,A,,Pat')
+  const r = invoke()
+  assert.equal(r.status,0,r.stderr)
+  assert.ok(readFileSync(join(out,'refreshed.csv'),'utf8').includes('"A","","Pat"'))
+})
