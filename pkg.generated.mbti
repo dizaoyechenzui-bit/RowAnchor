@@ -8,6 +8,10 @@ import {
 // Values
 pub fn carry(Array[Entry], Array[Entry]) -> Plan
 
+pub fn decode_csv(String) -> Result[Array[Record], Problem]
+
+pub fn encode_csv(Array[Array[String]]) -> String
+
 pub fn rebase(Array[Entry], Array[Entry], Array[Entry]) -> Plan
 
 // Errors
@@ -30,6 +34,18 @@ pub(all) struct Entry {
 pub(all) struct Plan {
   rows : Array[Entry]
   decisions : Array[Decision]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Problem {
+  line : Int32
+  message : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Record {
+  line : Int32
+  fields : Array[String]
 }
 
 #derive(Eq, @debug.Debug)
