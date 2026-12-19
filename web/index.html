@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>RowAnchor · CSV 备注核对台</title>
+<style>/* STYLE */</style>
+</head>
+<body>
+<header>
+  <div class="wrap topline">
+    <div class="brand">
+      <svg viewBox="0 0 36 36" width="35" height="35" aria-hidden="true">
+        <rect width="36" height="36" rx="9" fill="#006351"/>
+        <path d="M7 10h10m-10 8h6M7 26h10m10-16h-4v16h4m-9-12 4 4-4 4" fill="none" stroke="#e1ffa5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>RowAnchor
+    </div>
+    <span class="offline"><span aria-hidden="true"></span>离线运行 · 文件留在本机</span>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <div>
+      <h1>新表换了行，备注跟对人。</h1>
+      <p>用编号定位，再核对独立字段。遇到冲突，保留新版原值，列出待核对项。</p>
+    </div>
+    <div class="examples" role="group" aria-label="载入示例">
+      <button id="travel" aria-pressed="true">出差排班</button>
+      <button id="stock" aria-pressed="false">仓库盘点</button>
+    </div>
+  </div>
+  <div class="workbench">
+    <section class="panel inputs" aria-label="核对输入">
+      <div class="pair">
+        <h2>输入表格</h2>
+        <label class="switch"><input type="checkbox" id="three"> 对比原始版本</label>
+      </div>
+      <p class="hint" id="policy"></p>
+      <div id="fields"></div>
+      <details id="settings">
+        <summary>列名设置</summary>
+        <p class="hint">keys 为编号，checks 为独立核对字段，notes 为需要迁移的列。每组至少一列，不能重用，名称须与表头完全一致。</p>
+        <label for="config">JSON 配置</label>
+        <textarea id="config" rows="4" autocomplete="off" spellcheck="false"></textarea>
+      </details>
+      <button class="primary" id="run">核对备注 <span aria-hidden="true">→</span></button>
+    </section>
+    <section class="panel output" aria-label="核对结果">
+      <div class="pair">
+        <h2>核对结果</h2>
+        <span class="by">按备注单元格统计</span>
+      </div>
+      <div id="message" role="status" aria-live="polite"></div>
+      <div id="results" hidden>
+        <div class="stats" aria-live="polite">
+          <div><span>已写入</span><b id="applied"></b></div>
+          <div><span>无需更改</span><b id="unchanged"></b></div>
+          <div><span>待核对</span><b id="review"></b></div>
+        </div>
+        <div class="tabs" role="group" aria-label="选择预览文件">
+          <button data-tab="csv" aria-pressed="true">合并结果</button>
+          <button data-tab="review" aria-pressed="false">待核对</button>
+          <button data-tab="audit" aria-pressed="false">完整记录</button>
+        </div>
+        <div class="grid" tabindex="0" role="region" aria-label="表格预览">
+          <table id="preview"></table>
+        </div>
+        <p class="hint" id="caption"></p>
+        <div class="export">
+          <button id="save">下载当前 CSV ↓</button>
+          <p class="hint">导出保留原文。请按纯文本导入，避免表格软件执行公式或丢失前导零。</p>
+        </div>
+      </div>
+    </section>
+  </div>
+  <footer><span>RowAnchor · MIT</span><span>MoonBit / UTF-8 CSV</span></footer>
+</main>
+<noscript>请开启 JavaScript 运行本地核对工具。</noscript>
+<script type="module">/* ENTRY */</script>
+</body>
+</html>

@@ -6,6 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "demo": "npm run build && node web/build.mjs",
     "build": "moon build --release --target js",
     "test": "moon test && moon test --target js && npm run build && node --test test/*.test.mjs"
   }
