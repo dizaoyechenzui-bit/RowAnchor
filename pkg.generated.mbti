@@ -14,9 +14,19 @@ pub fn encode_csv(Array[Array[String]]) -> String
 
 pub fn rebase(Array[Entry], Array[Entry], Array[Entry]) -> Plan
 
+pub fn refresh(String, String, Layout, baseline? : String) -> Result[Report, Problem]
+
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Change {
+  column : String
+  source_line : Int32
+  target_line : Int32?
+  status : Status
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Decision {
   source : Int32
@@ -29,6 +39,13 @@ pub(all) struct Entry {
   id : String
   witness : String
   note : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Layout {
+  keys : Array[String]
+  checks : Array[String]
+  notes : Array[String]
 }
 
 pub(all) struct Plan {
@@ -46,6 +63,11 @@ pub(all) struct Problem {
 pub(all) struct Record {
   line : Int32
   fields : Array[String]
+}
+
+pub(all) struct Report {
+  csv : String
+  changes : Array[Change]
 }
 
 #derive(Eq, @debug.Debug)
