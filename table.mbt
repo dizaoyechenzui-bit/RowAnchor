@@ -52,6 +52,7 @@ fn sheet(
   input : String,
   spec : Layout,
   label : String,
+  append_missing_notes~ : Bool = false,
 ) -> Result[Sheet, Problem] {
   fn problem(line : Int32, message : String) -> Result[Sheet, Problem] {
     Err({ line, message: label + ": " + message, })
@@ -75,7 +76,8 @@ fn sheet(
     columns[name] = j
   }
   let seen : Map[String, Bool] = Map([])
-  for group in [spec.keys, spec.checks, spec.notes] {
+  let original_width = header.length()
+  for group_index, group in [spec.keys, spec.checks, spec.notes] {
     if group.is_empty() {
       return problem(1, "keys, checks and notes are all required")
     }
@@ -84,7 +86,11 @@ fn sheet(
         return problem(1, "column assigned twice: " + name)
       }
       if !columns.contains(name) {
-        return problem(1, "missing column: " + name)
+        if !append_missing_notes || group_index != 2 || name.trim().is_empty() {
+          return problem(1, "missing column: " + name)
+        }
+        columns[name] = header.length()
+        header.push(name)
       }
       seen[name] = true
     }
@@ -95,8 +101,12 @@ fn sheet(
   let witnesses = []
   for i = 1; i < records.length(); i = i + 1 {
     let rec = records[i]
-    if rec.fields.length() != header.length() {
+    if rec.fields.length() != original_width {
       return problem(rec.line, "inconsistent number of fields")
+    }
+    // Validate the imported row width before extending our own decoded copy.
+    while rec.fields.length() < header.length() {
+      rec.fields.push("")
     }
     ids.push(tuple(rec.fields, keys))
     witnesses.push(tuple(rec.fields, checks))
@@ -117,17 +127,19 @@ fn column(data : Sheet, name : String) -> Array[Entry] {
 ///|
 /// Preserve the fresh file's row order, column order and non-note values.
 /// With an unedited baseline supplied, use three-way conflict detection.
+/// Opt in to append missing note columns as empty cells on fresh only.
 pub fn refresh(
   edited : String,
   fresh : String,
   layout : Layout,
   baseline? : String,
+  append_missing_notes~ : Bool = false,
 ) -> Result[Report, Problem] {
   let src = match sheet(edited, layout, "edited") {
     Ok(value) => value
     Err(e) => return Err(e)
   }
-  let dst = match sheet(fresh, layout, "fresh") {
+  let dst = match sheet(fresh, layout, "fresh", append_missing_notes~) {
     Ok(value) => value
     Err(e) => return Err(e)
   }

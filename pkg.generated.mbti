@@ -15,7 +15,7 @@ pub fn encode_csv(Array[Array[String]]) -> String
 
 pub fn rebase(Array[Entry], Array[Entry], Array[Entry]) -> Plan
 
-pub fn refresh(String, String, Layout, baseline? : String) -> Result[Report, Problem]
+pub fn refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool) -> Result[Report, Problem]
 
 // Errors
 

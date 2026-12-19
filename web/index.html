@@ -40,7 +40,7 @@
       <div id="fields"></div>
       <details id="settings">
         <summary>列名设置</summary>
-        <p class="hint">keys 为编号，checks 为独立核对字段，notes 为需要迁移的列。每组至少一列，不能重用，名称须与表头完全一致。</p>
+        <p class="hint">keys 为编号，checks 为独立核对字段，notes 为需要迁移的列。每组至少一列，不能重用，名称须与表头完全一致。需要在新表末尾补齐缺少的备注列时，可在 JSON 对象中增加 <code>"append_missing_notes": true</code>。</p>
         <label for="config">JSON 配置</label>
         <textarea id="config" rows="4" autocomplete="off" spellcheck="false"></textarea>
       </details>

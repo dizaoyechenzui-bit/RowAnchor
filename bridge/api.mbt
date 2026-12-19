@@ -18,15 +18,27 @@ fn execute(
   let raw = @json.parse(config, reject_duplicate_keys=true) catch {
     _ => return error_json(0, "invalid or duplicate JSON settings")
   }
+  guard raw is Object(options) else {
+    return error_json(0, "settings must be an object")
+  }
+  let append_missing_notes = match options.get("append_missing_notes") {
+    None | Some(False) => false
+    Some(True) => true
+    _ => return error_json(0, "append_missing_notes must be a boolean")
+  }
+  options.remove("append_missing_notes")
   let fields : Map[String, Array[String]] = @json.from_json(raw) catch {
     _ => return error_json(0, "settings must be arrays of column names")
   }
   guard fields is { "keys": keys, "checks": checks, "notes": notes, .. } &&
     fields.length() == 3 else {
-    return error_json(0, "expected exactly keys, checks and notes")
+    return error_json(
+      0, "expected keys, checks, notes and optional append_missing_notes",
+    )
   }
   let layout : @anchor.Layout = { keys, checks, notes, }
-  match @anchor.refresh(edited, fresh, layout, baseline?) {
+  match
+    @anchor.refresh(edited, fresh, layout, baseline?, append_missing_notes~) {
     Err(e) => error_json(e.line, e.message)
     Ok(report) => {
       let out : Json = {
