@@ -29,11 +29,19 @@ moon run cmd/example
 npm run demo
 ```
 
-打开生成的 `dist/RowAnchor.html`。它将编译后的 MoonBit 模块和示例打包在一个文件中，无需服务器。点击「出差排班」看编号复用，再切换到「仓库盘点」看主动清空与并发编辑。也可以读入本机 UTF-8 文件，展开「列名设置」后核对自己的表。网页仅预览前 100 条数据，下载包含全部结果。浏览器文本框可能统一换行符，需要保留原换行时请读取文件并避免手改。
+打开生成的 `dist/RowAnchor.html`。它将编译后的 MoonBit 模块和示例打包在一个文件中，无需服务器。任选一个示例即可看到结果和判断依据。也可以读入本机 UTF-8 文件，展开「列名设置」后核对自己的表。网页仅预览前 100 条数据，下载包含全部结果。浏览器文本框可能统一换行符，需要保留原换行时请读取文件并避免手改。
+
+### 三个可复现的示例
+
+| 示例和输入文件 | 如何核对 | 预期结果 |
+| --- | --- | --- |
+| [出差排班](examples/travel) | 区域和位置编号定位，再核对行程号 | 东区 007 的集合地点跟到新位置，西区 007 换了行程，旧备注不写入 |
+| [仓库盘点](examples/stock) | 按库位和批次比对原始版、手填表与新表 | A1 的旧值被主动清空，C5 的两次修改不同，保留新表值 |
+| [视频审片](examples/cuts) | 按镜头号定位，核对素材版本，允许补齐两列审片信息 | S01 和 S03 带回意见和复核人。S02 换版，S04 被删，旧意见均不写入 |
 
 ### 命令行
 
-先运行 `npm run build`。以下命令分别只打印统计、写入全新目录、对照原始版处理修改。
+先运行 `npm run build`。第一条命令只打印统计，后三条命令分别运行三个示例，每次写入全新目录。
 
 ```sh
 node rowanchor.mjs --layout examples/travel/layout.json --edited examples/travel/edited.csv --fresh examples/travel/fresh.csv --check
@@ -41,10 +49,12 @@ node rowanchor.mjs --layout examples/travel/layout.json --edited examples/travel
 node rowanchor.mjs --layout examples/travel/layout.json --edited examples/travel/edited.csv --fresh examples/travel/fresh.csv --out travel-result
 
 node rowanchor.mjs --layout examples/stock/layout.json --base examples/stock/base.csv --edited examples/stock/edited.csv --fresh examples/stock/fresh.csv --out stock-result
+
+node rowanchor.mjs --layout examples/cuts/layout.json --edited examples/cuts/edited.csv --fresh examples/cuts/fresh.csv --out cuts-result
 ```
 
-- 出差样例应得到 `{"applied":2,"unchanged":1,"review":5}`，盘点样例应得到 `{"applied":2,"unchanged":1,"review":1}`。统计单位是手填表里的备注单元格。
-- 退出码 **0** 表示无需复核，**3** 表示运行成功但需要人工复核，**2** 表示出错。上面三个命令预期都返回 **3**。
+- 出差样例应得到 `{"applied":2,"unchanged":1,"review":5}`，盘点样例应得到 `{"applied":2,"unchanged":1,"review":1}`，审片样例应得到 `{"applied":4,"unchanged":0,"review":4}`。统计单位是手填表里的备注单元格。
+- 退出码 **0** 表示无需复核，**3** 表示运行成功但需要人工复核，**2** 表示出错。上面四个命令预期都返回 **3**。
 - `--check` 不写文件。`--out` 拒绝现有路径，输出 `refreshed.csv`、`review.csv`、`audit.csv`，最后才写 `totals.json`。写入中断时可能留下部分文件，请换新目录重试。
 - 复核清单和完整记录包含列名、手填表和新表的物理起始行号、判定码。表头从第 1 行算起。无法确定唯一目标时新表行号留空。审计文件省略编号和备注正文，分享前仍应检查列名。
 

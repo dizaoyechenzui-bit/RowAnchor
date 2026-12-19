@@ -1,6 +1,11 @@
 import {apply_notes, apply_edits, preview_csv} from 'rowanchor:bridge'
 
 const examples = /* EXAMPLES */ null
+const exampleNotes = {
+  travel: '东区 007 的行程没变，集合地点跟到新位置。西区 007 换了行程，旧备注不会带过去。',
+  stock: 'A1 的备注被主动清空。C5 的两次修改不同，保留新表的“已出库”。',
+  cuts: '新表缺少审片列，已补上“修改意见”和“复核人”。S02 更换了素材版本，S04 被删，旧意见都留待核对。'
+}
 const $ = id => document.getElementById(id)
 const messages = new Map(Object.entries({
   applied: '已写入', unedited: '人工未改', no_note: '原备注为空',
@@ -33,6 +38,7 @@ function invalidate(message = '输入已更新。点击「核对备注」查看�
 }
 function edited() {
   dirty = true
+  $('sampleNote').hidden = true
   invalidate()
   for (const name of Object.keys(examples)) $(name).setAttribute('aria-pressed','false')
 }
@@ -177,6 +183,8 @@ function load(name) {
   $('three').checked = Boolean(example.base)
   for (const id of Object.keys(examples)) $(id).setAttribute('aria-pressed',String(id === name))
   dirty = false
+  $('sampleNote').textContent = exampleNotes[name]
+  $('sampleNote').hidden = false
   policy()
   run()
 }

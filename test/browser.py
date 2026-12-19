@@ -56,6 +56,16 @@ def check(browser, folder):
     assert totals() == [2, 1, 1]
     rows = download("refreshed.csv")
     assert [r[-1] for r in rows[1:]] == ["已验收", "已出库", "", "已盘点"]
+    click("#cuts")
+    assert totals() == [4, 0, 4] and not page.is_checked("#three")
+    assert "S02" in text("#sampleNote")
+    rows = download("refreshed.csv")
+    assert rows[0][-2:] == ["修改意见", "复核人"]
+    assert rows[1][-2:] == ["背景音乐调低", "周"]
+    assert rows[2][-2:] == ["片头字幕提前两帧", "林"]
+    assert rows[3][-2:] == rows[4][-2:] == ["", ""]
+    click("[data-tab=review]")
+    assert len(download("review.csv")) == 5
     page.set_viewport_size({"width": 375, "height": 830})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.fill("#fresh", "x,y,z")

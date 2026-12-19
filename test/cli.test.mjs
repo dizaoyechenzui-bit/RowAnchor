@@ -59,6 +59,27 @@ test('reject invalid UTF-8 before making any output',t => {
   assert.equal(existsSync(out),false)
 })
 
+test('cut list adds two missing columns and keeps old feedback off revised footage', t => {
+  const cuts = name => join(here,'examples','cuts',name)
+  const {invoke,out} = run(t,{
+    layout:cuts('layout.json'), edited:cuts('edited.csv'), fresh:cuts('fresh.csv')
+  })
+  const r = invoke()
+  assert.equal(r.status,3,r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout),{applied:4,unchanged:0,review:4})
+  const rows = readFileSync(join(out,'refreshed.csv'),'utf8').trim().split('\r\n')
+  assert.deepEqual(rows,[
+    '"镜头号","素材版本","入点","时长","修改意见","复核人"',
+    '"S03","C08-v1","00:00:00","00:00:05","背景音乐调低","周"',
+    '"S01","A07-v2","00:00:05","00:00:08","片头字幕提前两帧","林"',
+    '"S02","B13-v2","00:00:13","00:00:07","",""',
+    '"S05","E17-v1","00:00:20","00:00:04","",""'
+  ])
+  const queue = readFileSync(join(out,'review.csv'),'utf8')
+  assert.equal(queue.match(/identity_changed/g)?.length,2)
+  assert.equal(queue.match(/missing_target/g)?.length,2)
+})
+
 test('an explicit baseline enables safe deletion',t => {
   const {args,invoke,out,dir} = run(t)
   const header = 'desk,slot,trip,note,owner\n'

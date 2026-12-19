@@ -24,7 +24,12 @@ header {background:var(--paper); border-bottom:1px solid var(--edge)}
 .intro {margin:34px 0 27px; flex-wrap:wrap}
 h1 {font-size:clamp(25px,3vw,35px); letter-spacing:-.5px; line-height:1.35; font-weight:720}
 .intro p {color:var(--muted); margin-top:8px}
-.examples {display:flex; background:#e3eae7; padding:4px; border-radius:10px; font-size:14px}
+.examples {display:flex; flex-wrap:wrap; max-width:100%; background:#e3eae7; padding:4px; border-radius:10px; font-size:14px}
+#sampleNote {margin-top:14px; padding:8px 12px; background:#f6f9f8; border-left:3px solid var(--accent); color:#425955; font-size:14px}
+@media(max-width:420px) {
+  .examples {width:100%}
+  .examples button {flex:1; padding-inline:4px; white-space:nowrap; font-size:13px}
+}
 .examples [aria-pressed=true] {color:var(--accent); background:white; box-shadow:0 1px 4px #122e2615}
 .workbench {display:grid; grid-template-columns:minmax(340px,37%) minmax(0,1fr); gap:20px; align-items:start}
 .panel {background:var(--paper); border:1px solid var(--edge); border-radius:14px; padding:24px; min-width:0; box-shadow:0 3px 10px #152a2a03}

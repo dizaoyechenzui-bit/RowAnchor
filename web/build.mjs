@@ -10,7 +10,11 @@ function example(name, base = false) {
 }
 const bridge = read('../_build/js/release/build/bridge/bridge.js')
 const moduleURL = 'data:text/javascript;base64,' + Buffer.from(bridge).toString('base64')
-const cases = JSON.stringify({travel: example('travel'), stock: example('stock', true)})
+const cases = JSON.stringify({
+  travel: example('travel'),
+  stock: example('stock', true),
+  cuts: example('cuts')
+})
   .replaceAll('<', '\\u003c')
 const html = read('./index.html')
   .replace('/* STYLE */', () => read('./style.css'))
