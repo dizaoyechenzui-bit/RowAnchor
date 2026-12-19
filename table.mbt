@@ -37,7 +37,7 @@ fn tuple(fields : Array[String], indices : Array[Int32]) -> String {
   let text = StringBuilder()
   for i in indices {
     let part = fields[i]
-    if part.trim().is_empty() {
+    if blank_identity(part) {
       return ""
     }
     text.write_string(part.length().to_string())
@@ -67,7 +67,7 @@ fn sheet(
   let columns : Map[String, Int32] = Map([])
   let header = records[0].fields
   for j, name in header {
-    if name.trim().is_empty() {
+    if blank_identity(name) {
       return problem(1, "blank header")
     }
     if columns.contains(name) {
@@ -86,7 +86,7 @@ fn sheet(
         return problem(1, "column assigned twice: " + name)
       }
       if !columns.contains(name) {
-        if !append_missing_notes || group_index != 2 || name.trim().is_empty() {
+        if !append_missing_notes || group_index != 2 || blank_identity(name) {
           return problem(1, "missing column: " + name)
         }
         columns[name] = header.length()

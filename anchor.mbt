@@ -86,7 +86,7 @@ fn project(
   let rows = fresh.copy()
   let decisions : Array[Decision] = []
   for i, src in previous {
-    let (target, status) : (Int32?, Status) = if src.id.trim().is_empty() {
+    let (target, status) : (Int32?, Status) = if blank_identity(src.id) {
       (None, MissingId)
     } else if left[src.id] < 0 {
       (None, DuplicateSource)
@@ -96,8 +96,8 @@ fn project(
         Some(j) if j < 0 => (None, DuplicateTarget)
         Some(j) => {
           let dst = fresh[j]
-          let outcome = if src.witness.trim().is_empty() ||
-            dst.witness.trim().is_empty() {
+          let outcome = if blank_identity(src.witness) ||
+            blank_identity(dst.witness) {
             MissingGuard
           } else if src.witness != dst.witness {
             IdentityChanged

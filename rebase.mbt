@@ -14,7 +14,7 @@ pub fn rebase(
       Some(i) if i < 0 => DuplicateBaseline
       Some(i) => {
         let base = baseline[i]
-        if base.witness.trim().is_empty() {
+        if blank_identity(base.witness) {
           MissingGuard
         } else if base.witness != src.witness {
           IdentityChanged

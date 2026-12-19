@@ -39,7 +39,7 @@ test('deterministic differential check with random permutations, collisions and 
     return (seed >>> 8) % n
   }
   const pick = xs => xs[next(xs.length)]
-  const ids = ['001','1','', '9','A','a','青','a,b','  ','a:b','"','😀','x\ny']
+  const ids = ['001','1','', '9','A','a','青','a,b','  ','a:b','"','😀','x\ny', '\u00a0','\u3000']
   const text = ['', '','', 'local','收件人','first\r\nsecond','a"b',',','🍐','\t']
   const generate = () => Array.from({length:next(18)}, () => [
     pick(ids),pick(['site','site','site','moved','']),pick(text)
