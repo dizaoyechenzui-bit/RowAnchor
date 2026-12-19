@@ -1,0 +1,49 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dizaoyechenzui-bit/rowanchor"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn carry(Array[Entry], Array[Entry]) -> Plan
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Decision {
+  source : Int32
+  target : Int32?
+  status : Status
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Entry {
+  id : String
+  witness : String
+  note : String
+}
+
+pub(all) struct Plan {
+  rows : Array[Entry]
+  decisions : Array[Decision]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Status {
+  Applied
+  AlreadyPresent
+  NoNote
+  MissingId
+  DuplicateSource
+  DuplicateTarget
+  MissingTarget
+  MissingGuard
+  IdentityChanged
+  Conflict
+}
+
+// Type aliases
+
+// Traits
