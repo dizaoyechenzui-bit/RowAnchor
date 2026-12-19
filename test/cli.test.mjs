@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, existsSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -14,9 +14,28 @@ function run(t, overrides={}) {
   const out = join(dir,'results')
   const args = {layout:fixture('layout.json'),edited:fixture('edited.csv'),fresh:fixture('fresh.csv'),out,...overrides}
   const invoke = () => spawnSync(process.execPath,
-    [join(here,'rowanchor.mjs'), ...Object.entries(args).flatMap(([k,v]) => ['--'+k,v])], {encoding:'utf8'})
+    [join(here,'rowanchor.mjs'), ...Object.entries(args).flatMap(([k,v]) =>
+      v === true ? ['--'+k] : ['--'+k,v])], {encoding:'utf8',cwd:dir})
   return {args, invoke, out, dir}
 }
+
+test('check only prints counts, never writes, and rejects ambiguous intent', t => {
+  const {invoke,args,dir} = run(t)
+  args.check = true
+  assert.equal(invoke().status,2)
+  delete args.out
+  const preview = invoke()
+  assert.equal(preview.status,3)
+  assert.deepEqual(JSON.parse(preview.stdout),{applied:2,unchanged:1,review:5})
+  assert.equal(preview.stderr,'')
+  args.fresh = args.edited
+  const clean = invoke()
+  assert.equal(clean.status,0)
+  assert.deepEqual(JSON.parse(clean.stdout),{applied:0,unchanged:8,review:0})
+  delete args.check
+  assert.equal(invoke().status,2)
+  assert.deepEqual(readdirSync(dir),[])
+})
 
 test('protect inputs, preserve target order and create a separate review file', t => {
   const {invoke,out} = run(t)
