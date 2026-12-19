@@ -71,20 +71,81 @@ def check(browser, folder):
     page.fill("#fresh", "x,y,z")
     assert page.locator("#results").is_hidden()
     click("#run")
-    assert "missing column" in text("#message") and page.locator("#save").is_hidden()
+    assert "新表缺少" in text("#message") and page.locator("#save").is_hidden()
 
-    click("#travel")
-    if not page.locator("#config").is_visible():
-        click("#settings summary")
-    page.fill("#config", '{"keys":["id"],"checks":["tag"],"notes":["note"]}')
-    title = "id,tag,note\r\n"
-    payload = '<img src=x onerror=alert(1)>'
-    source = title + '1,ok,"a\r\nb"\r\n2,yes,' + payload
+    # No JSON. Make a new table from scratch and map exact, quoted headers.
+    click("#personal")
+    assert page.is_visible("#guide") and not page.is_visible("#config")
+    assert all(page.input_value("#" + name) == "" for name in ("base", "edited", "fresh"))
+    page.fill("#edited", '编号,批次,"回访,备注",其他\n001,甲,周五去,内勤\n002,乙,待复查,内勤')
+    page.fill("#fresh", "批次,编号\n丙,002\n甲,001")
+    click("#run")
+    assert "还需选择" in text("#selectionHint")
+
+    def set_roles(*roles):
+        for index, role in enumerate(roles):
+            page.locator("#columns select").nth(index).select_option(role)
+
+    set_roles("keys", "checks", "notes")
+    click("#run")
+    assert "允许在新表末尾" in text("#message") and page.is_hidden("#save")
+    click("#append")
+    click("#run")
+    assert totals() == [1, 0, 1]
+    assert download("refreshed.csv") == [
+        ["批次", "编号", "回访,备注"], ["丙", "002", ""], ["甲", "001", "周五去"]]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.fill("#fresh", "批次,编号,编号\n甲,001,001")
+    click("#run")
+    assert "重名" in text("#selectionHint") and page.is_hidden("#save")
+    page.fill("#fresh", "批次,编号\n甲,001,多出一列")
+    click("#run")
+    assert "新表第 2 行" in text("#message") and "列数" in text("#message")
+
+    # A local upload from the three-way example must never silently keep demo rows.
+    click("#stock")
     picker = page.locator("input[type=file]").nth(1)
 
     def select(data):
         picker.set_input_files({"name": "source.csv", "mimeType": "text/csv", "buffer": data})
         page.wait_for_function("() => !document.getElementById('run').disabled")
+
+    title = "id,tag,note\r\n"
+    select(("\ufeff" + title + "001,ok,收到").encode())
+    assert not page.is_checked("#three") and page.input_value("#fresh") == ""
+    assert page.input_value("#base") == "" and "source.csv" in text("#fields")
+    page.locator("#fresh").evaluate("""(el, data) => {
+      const dt = new DataTransfer()
+      dt.items.add(new File([data], 'fresh.csv', {type:'text/csv'}))
+      el.dispatchEvent(new DragEvent('drop', {dataTransfer:dt, bubbles:true, cancelable:true}))
+    }""", title + "001,ok,")
+    page.wait_for_function("() => !document.getElementById('run').disabled")
+    set_roles("keys", "checks", "notes")
+    click("#run")
+    assert download("refreshed.csv")[1] == ["001", "ok", "收到"]
+    click("#three")
+    page.fill("#base", title + "001,ok,以前的备注")
+    page.fill("#fresh", title + "001,ok,以前的备注")
+    page.fill("#edited", title + "001,ok,")
+    click("#run")
+    assert totals() == [1, 0, 0] and download("refreshed.csv")[1][-1] == ""
+    page.set_viewport_size({"width": 320, "height": 760})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    # Pasting over a selected example also starts a clean import.
+    click("#travel")
+    page.locator("#edited").evaluate("""(el, data) => {
+      el.select()
+      const dt = new DataTransfer()
+      dt.setData('text/plain', data)
+      el.dispatchEvent(new ClipboardEvent('paste', {clipboardData:dt, cancelable:true}))
+    }""", title + "3,ok,own")
+    assert page.input_value("#fresh") == "" and "3,ok,own" in page.input_value("#edited")
+    click("#personal")
+    click("#advanced")
+    page.fill("#config", '{"keys":["id"],"checks":["tag"],"notes":["note"]}')
+    payload = '<img src=x onerror=alert(1)>'
+    source = title + '1,ok,"a\r\nb"\r\n2,yes,' + payload
 
     select(b"\xff")
     assert "UTF-8" in text("#message") and page.input_value("#edited") == ""

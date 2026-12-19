@@ -24,6 +24,9 @@ header {background:var(--paper); border-bottom:1px solid var(--edge)}
 .intro {margin:34px 0 27px; flex-wrap:wrap}
 h1 {font-size:clamp(25px,3vw,35px); letter-spacing:-.5px; line-height:1.35; font-weight:720}
 .intro p {color:var(--muted); margin-top:8px}
+.source-choice {display:flex; flex-wrap:wrap; gap:10px; align-items:stretch; max-width:100%}
+#personal {background:#fff; border:1px solid #b7cdc6; color:var(--accent); font-size:14px}
+#personal:hover {background:var(--wash)}
 .examples {display:flex; flex-wrap:wrap; max-width:100%; background:#e3eae7; padding:4px; border-radius:10px; font-size:14px}
 #sampleNote {margin-top:14px; padding:8px 12px; background:#f6f9f8; border-left:3px solid var(--accent); color:#425955; font-size:14px}
 @media(max-width:420px) {
@@ -37,6 +40,10 @@ h2 {font-size:19px; font-weight:700}
 .switch,.by {color:var(--muted); font-size:13px; font-weight:500}
 .switch {display:flex; align-items:center; gap:6px}
 .switch input {margin:0; width:16px; height:16px}
+.output,#inputs {scroll-margin-top:12px}
+.back {display:none; color:var(--accent); font-size:13px; text-underline-offset:3px}
+#scrollTip {margin:4px 0 8px}
+#selectionHint {overflow-wrap:anywhere}
 .hint {font-size:13px; color:var(--muted); line-height:1.65; margin:9px 0 0}
 .fieldhead {margin:15px 0 5px}
 .pick {color:var(--accent); font-size:13px; padding:2px 4px}
@@ -49,6 +56,32 @@ details {margin:17px 0 15px; border-top:1px solid var(--edge); padding-top:14px}
 summary {font-size:14px; font-weight:600}
 details label {display:block; margin:12px 0 6px}
 #config {white-space:pre-wrap; overflow-wrap:anywhere}
+#settingsHint {font-size:12px; color:var(--muted); font-weight:400; margin-left:10px}
+#columns {margin-top:12px; max-height:310px; overflow:auto}
+.column-choice {display:grid; grid-template-columns:minmax(0,1fr) 113px; align-items:center; gap:10px; padding:9px 6px; border-bottom:1px solid var(--edge); margin:0}
+.column-choice>span {min-width:0}
+.column-choice b,.column-choice small,.filename {display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden}
+.column-choice b {font-size:14px; font-weight:600}
+.column-choice small,.filename {color:var(--muted); font-size:12px; font-weight:400}
+.column-choice small.unavailable,#selectionHint.error {color:var(--warm)}
+.column-choice select {width:100%; height:35px; font:inherit; font-weight:500; border:1px solid #bdcdc8; border-radius:5px; background:white; color:inherit; padding:4px 6px; cursor:pointer}
+.column-choice select.chosen {color:var(--accent); border-color:#8cb8ab}
+.option {display:flex; align-items:center; gap:8px; font-size:13px; font-weight:500; cursor:pointer}
+.option input {margin:0; width:16px; height:16px; flex:none}
+.muted {color:var(--muted)}
+#guide {margin:18px 0; padding:16px 19px; background:#f7faf9; border:1px solid var(--edge); border-radius:8px}
+#guide h3 {margin:0; font-size:16px}
+#guide ol {margin:10px 0; padding-left:22px}
+#guide li {margin:8px 0; line-height:1.7}
+.filename {margin-top:4px}
+textarea.dragging {outline:2px dashed var(--accent); outline-offset:-3px; background:var(--wash)}
+@media(max-width:520px) {
+  .source-choice {width:100%}
+  .examples,#personal {width:100%}
+  .examples button {flex:1}
+  .column-choice {grid-template-columns:minmax(0,1fr) 108px}
+  #settingsHint {display:block; margin:4px 0 0 14px}
+}
 .primary {width:100%; padding:10px; background:var(--accent); color:white}
 .primary span {padding-left:4px}
 .primary:hover,#save:hover {background:#00483c; color:white}
@@ -67,7 +100,7 @@ table {width:100%; border-spacing:0; font-size:14px; text-align:left}
 th,td {padding:12px; border-bottom:1px solid #e5ece9; white-space:pre-wrap; overflow-wrap:anywhere; min-width:70px; max-width:310px}
 tr:last-child td {border-bottom:0}
 th {position:sticky; top:0; background:#f4f7f6; font-size:13px; color:var(--muted); font-weight:600}
-td.empty {color:#83958d}
+td.empty {color:#647873}
 td.flagged {color:var(--warm); background:#fff9ee}
 td.written {color:var(--accent); background:#eff8f3; font-weight:600}
 tbody tr:hover {background:#f6f9f8}
@@ -83,6 +116,9 @@ footer {font:12px var(--code); color:var(--muted); margin:22px 0 30px}
   .export {flex-wrap:wrap}
 }
 @media(max-width:780px) {
+  .back {display:block}
+  .by {display:none}
+  .stats b::after {content:' 格'; font:500 12px system-ui,sans-serif}
   .workbench {grid-template-columns:minmax(0,1fr)}
   .intro {margin:23px 0 18px; gap:17px}
   .offline {font-size:12px}
@@ -92,6 +128,9 @@ footer {font:12px var(--code); color:var(--muted); margin:22px 0 30px}
 }
 @media(max-width:420px) {
   .stats div {padding:12px 8px}
+  .column-choice select {height:40px}
+  .pick {min-height:34px}
+  .grid td,.grid th {min-width:92px; padding:10px}
   .stats b {font-size:24px}
   .tabs {gap:12px}
   .tabs button {font-size:13px}
