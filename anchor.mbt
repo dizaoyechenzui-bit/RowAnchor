@@ -21,6 +21,9 @@ pub(all) enum Status {
   MissingGuard
   IdentityChanged
   Conflict
+  Unedited
+  MissingBaseline
+  DuplicateBaseline
 }
 
 ///|
@@ -54,11 +57,7 @@ fn positions(rows : Array[Entry]) -> Map[String, Int32] {
 
 ///|
 fn match_entry(src : Entry, dest : Entry) -> Status {
-  if src.witness.trim().is_empty() || dest.witness.trim().is_empty() {
-    MissingGuard
-  } else if src.witness != dest.witness {
-    IdentityChanged
-  } else if src.note == "" {
+  if src.note == "" {
     NoNote
   } else if dest.note == src.note {
     AlreadyPresent
@@ -73,6 +72,15 @@ fn match_entry(src : Entry, dest : Entry) -> Status {
 /// Refresh a single annotation column. Never overwrite a nonempty note.
 /// Both arguments remain untouched. Unknown target rows stay in output order.
 pub fn carry(previous : Array[Entry], fresh : Array[Entry]) -> Plan {
+  project(previous, fresh, match_entry)
+}
+
+///|
+fn project(
+  previous : Array[Entry],
+  fresh : Array[Entry],
+  resolve : (Entry, Entry) -> Status,
+) -> Plan {
   let left = positions(previous)
   let right = positions(fresh)
   let rows = fresh.copy()
@@ -86,7 +94,18 @@ pub fn carry(previous : Array[Entry], fresh : Array[Entry]) -> Plan {
       match right.get(src.id) {
         None => (None, MissingTarget)
         Some(j) if j < 0 => (None, DuplicateTarget)
-        Some(j) => (Some(j), match_entry(src, fresh[j]))
+        Some(j) => {
+          let dst = fresh[j]
+          let outcome = if src.witness.trim().is_empty() ||
+            dst.witness.trim().is_empty() {
+            MissingGuard
+          } else if src.witness != dst.witness {
+            IdentityChanged
+          } else {
+            resolve(src, dst)
+          }
+          (Some(j), outcome)
+        }
       }
     }
     if target is Some(j) && status == Applied {

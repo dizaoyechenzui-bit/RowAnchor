@@ -8,6 +8,8 @@ import {
 // Values
 pub fn carry(Array[Entry], Array[Entry]) -> Plan
 
+pub fn rebase(Array[Entry], Array[Entry], Array[Entry]) -> Plan
+
 // Errors
 
 // Types and methods
@@ -42,6 +44,9 @@ pub(all) enum Status {
   MissingGuard
   IdentityChanged
   Conflict
+  Unedited
+  MissingBaseline
+  DuplicateBaseline
 }
 
 // Type aliases
