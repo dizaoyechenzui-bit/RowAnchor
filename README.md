@@ -4,9 +4,13 @@
 
 表格重新导出后，顺序可能变，编号也可能被再次分配。RowAnchor 先按业务键查找唯一行，再用独立字段核对身份。只有两步都通过，才逐个处理备注单元格。无法确定时保留新表原值，另列出复核原因。
 
-**[下载离线演示 RowAnchor.html](https://github.com/dizaoyechenzui-bit/RowAnchor/raw/refs/heads/main/demo/RowAnchor.html)** · 保存到电脑后用浏览器打开，无需安装。若浏览器显示源码，请到[文件页](demo/RowAnchor.html)点右上角的「Download raw file」。
+**[下载 ZIP，离线试用](https://github.com/dizaoyechenzui-bit/RowAnchor/archive/refs/heads/main.zip)**
 
-点「视频审片」看镜头 S01 和 S02。前者换了位置，原意见跟了过去。后者换了版本，旧意见留在「待核对」里。点「用自己的表格」就能换上自己的 CSV，文件留在本机。
+解压后打开 `RowAnchor-main → demo → RowAnchor.html`。无需安装开发工具。只想下载一个文件，也可以在 [RowAnchor.html 文件页](demo/RowAnchor.html)点击右上角的「Download raw file」。
+
+点「视频审片」，看看镜头 S01 和 S02。S01 从第一行挪到了第二行，原来的修改意见跟了过去。S02 换了素材版本，旧意见留在「待核对」里。点「用自己的表格」就能换上自己的 CSV，文件留在本机。
+
+![视频审片示例，S01 的意见随镜头移到第二行，S02 换版后意见留空](demo/video-review.png)
 
 ## 从源码试运行
 
