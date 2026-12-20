@@ -7,27 +7,5 @@ pub fn rebase(
   edited : Array[Entry],
   fresh : Array[Entry],
 ) -> Plan {
-  let before = positions(baseline)
-  project(edited, fresh, (src, dst) => {
-    match before.get(src.id) {
-      None => MissingBaseline
-      Some(i) if i < 0 => DuplicateBaseline
-      Some(i) => {
-        let base = baseline[i]
-        if blank_identity(base.witness) {
-          MissingGuard
-        } else if base.witness != src.witness {
-          IdentityChanged
-        } else if src.note == base.note {
-          Unedited
-        } else if src.note == dst.note {
-          AlreadyPresent
-        } else if base.note == dst.note {
-          Applied
-        } else {
-          Conflict
-        }
-      }
-    }
-  })
+  project(edited, fresh, Some(baseline))
 }

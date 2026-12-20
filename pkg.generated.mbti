@@ -17,6 +17,8 @@ pub fn rebase(Array[Entry], Array[Entry], Array[Entry]) -> Plan
 
 pub fn refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool) -> Result[Report, Problem]
 
+pub fn trace_refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool) -> Result[Trace, Problem]
+
 // Errors
 
 // Types and methods
@@ -60,7 +62,7 @@ pub(all) struct Problem {
   message : String
 }
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct Record {
   line : Int32
   fields : Array[String]
@@ -97,6 +99,16 @@ pub(all) struct Totals {
   applied : Int32
   unchanged : Int32
   review : Int32
+}
+
+pub(all) struct Trace {
+  edited : Array[Record]
+  fresh : Array[Record]
+  baseline : Array[Record]?
+  prior_indices : Array[Int32?]
+  target_indices : Array[Int32?]
+  output : Array[Array[String]]
+  report : Report
 }
 
 // Type aliases

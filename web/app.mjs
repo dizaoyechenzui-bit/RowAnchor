@@ -1,4 +1,4 @@
-import {apply_notes, apply_edits, preview_csv} from 'rowanchor:bridge'
+import {inspect_tables, preview_csv} from 'rowanchor:bridge'
 
 const examples = /* EXAMPLES */ null
 const exampleNotes = {
@@ -34,6 +34,9 @@ function invalidate(message = '输入已更新。点击「核对备注」查看�
   result = null
   $('results').hidden = true
   $('preview').replaceChildren()
+  $('evidence').replaceChildren()
+  $('find').value=''
+  $('reason').replaceChildren()
   $('message').textContent = message
   $('message').classList.toggle('error', error)
 }
@@ -80,6 +83,7 @@ function field(key, title) {
     area.dispatchEvent(new Event('input', {bubbles:true}))
   }
   area.oninput = () => {
+    input.failure = null
     input.original = null
     input.revision++
     filename.textContent=''
@@ -104,14 +108,19 @@ function field(key, title) {
     if (!e.dataTransfer.types.includes('Files')) return
     e.preventDefault()
     if (e.dataTransfer.files.length!==1) {
-      invalidate('请一次拖入一个 CSV 文件。',true)
+      fileError('请一次拖入一个 CSV 文件。')
       return
     }
     acceptFile(e.dataTransfer.files[0])
   }
+  function fileError(message) {
+    input.revision++
+    input.failure=title+' · '+message+' 请重新选择文件或编辑输入框。'
+    invalidate(input.failure,true)
+  }
   async function acceptFile(selected) {
     if (/\.(xlsx?|xlsm|ods)$/i.test(selected.name)) {
-      invalidate('请先将工作表另存为 CSV UTF-8，再读取。原来的输入未改变。',true)
+      fileError('请先将工作表另存为 CSV UTF-8。')
       return
     }
     startImport(key)
@@ -124,6 +133,7 @@ function field(key, title) {
       if (version!==input.revision) return
       const raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)
       if (!raw.trim() || raw.includes('\u0000')) throw Error('encoding')
+      input.failure=null
       input.original=raw
       area.value=raw
       filename.textContent=selected.name
@@ -134,7 +144,7 @@ function field(key, title) {
       invalidate('已读取' + title + '。' + next)
     } catch {
       if (version===input.revision) {
-        invalidate(title+'读取失败，请选择非空的 UTF-8 CSV 文件。'+(area.value?'保留了之前的输入。':''),true)
+        fileError('读取失败，需要非空的 UTF-8 CSV。'+(area.value?'旧输入仍在，已暂停核对。':''))
       }
     } finally {
       reading--
@@ -200,7 +210,7 @@ function readHeader(key) {
   const csv = value(key)
   if (!csv.trim()) throw new Error('请先读取或粘贴' + input.title + '，第一行要有列名。')
   const {rows,error} = JSON.parse(preview_csv(csv))
-  if (error) throw new Error(input.title + '第 ' + error.line + ' 行的 CSV 引号格式有误。')
+  if (error) throw new Error(reportError({...error,message:(key==='base'?'baseline':key)+': '+error.message}))
   const [header, example = []] = rows
   if (!header?.length || header.some(name=>!name.trim())) throw new Error(input.title+'有空列名，请补齐表头。')
   const names = new Set(header)
@@ -293,6 +303,7 @@ function schedulePicker(now=false) {
 
 function resetInput(input) {
   input.revision++
+  input.failure = null
   input.cached = null
   input.area.value = ''
   input.original = null
@@ -323,47 +334,196 @@ $('append').onchange=()=>{
   if (currentHeaders.length) describeChoice(...currentHeaders)
 }
 
-function show(tab) {
-  if (!result) return
-  view = tab
-  for (const button of document.querySelectorAll('[data-tab]')) {
-    button.setAttribute('aria-pressed', String(tab === button.dataset.tab))
-  }
-  const {rows, truncated} = JSON.parse(preview_csv(result[tab]))
-  const grid = $('preview')
-  grid.replaceChildren()
-  const header = element('tr', element('thead', grid))
-  const columns = tab === 'csv' ? rows[0] : ['备注列','手填表行','新表行','判定']
-  for (const name of columns) element('th',header,name).scope = 'col'
-  const body = element('tbody',grid)
-  for (const row of rows.slice(1)) {
-    const tr = element('tr',body)
-    for (const [i,text] of row.entries()) {
-      const cell = element('td',tr,text)
-      if (tab !== 'csv' && i === 3) {
-        cell.textContent = messages.get(text) ?? text
-        cell.title = text
-        if (text === 'applied') cell.className = 'written'
-        else if (!normal.has(text)) cell.className = 'flagged'
-      } else if (text === '') {
-        cell.className = 'empty'
-        cell.textContent = '—'
-        cell.title = '空值'
-      }
+const pageSize=100
+let page=0
+const actions = {
+  duplicate_source:'请检查手填表里的同号记录，或增加一列定位信息。',
+  duplicate_target:'新表里有多个候选位置。请增加定位列，避免选错行。',
+  duplicate_baseline:'原始版里有多个候选位置，无法判断哪一条被修改。',
+  missing_target:'新表中找不到这个编号。请确认是否已删除，或检查编号格式。',
+  missing_baseline:'原始版中找不到这个编号。请确认是否用了正确的原始文件。',
+  missing_id:'定位信息不完整，请在源文件补全后重试。',
+  missing_guard:'核对信息缺失或仅含不可见字符，请补全后重试。',
+  identity_changed:'编号相同，核对字段不同。请确认是否换了记录。',
+  conflict:'新表已有不同内容。请与填写人确认后再决定保留哪一份。',
+  applied:'已按匹配结果更新此格。',
+  no_note:'手填表没有备注，保留新表原值。',
+  unedited:'手填内容和原始版相同，保留新表原值。',
+  already_present:'手填内容与新表相同，无需写入。'
+}
+function shown(v) {
+  if (v===undefined) return '未匹配'
+  if (v==='') return '（空）'
+  // Make invisible controls inspectable without changing exported content.
+  const hidden=/[\p{Default_Ignorable_Code_Point}\p{Cf}\u2800]/gu
+  if (v.trim()===v && !hidden.test(v)) return v
+  return JSON.stringify(v).replace(hidden,ch=>'\\u{'+ch.codePointAt(0).toString(16)+'}')
+}
+function cell(table,idx,name) {
+  return idx ? table[idx].fields[table[0].fields.indexOf(name)] : undefined
+}
+// Follow MoonBit's column-major decision order. Index 0 means no unique match.
+function prepareRows() {
+  const r=result
+  const count=r.edited.length-1
+  r.lookup=new Map()
+  r.log=r.codes.map((code,n)=>{
+    const i=n%count+1
+    const j=r.target[i-1]
+    const k=r.prior[i-1]
+    const name=r.layout.notes[Math.floor(n/count)]
+    const decision={i,j,k,name,code}
+    if (j) {
+      if (!r.lookup.has(j)) r.lookup.set(j,new Map())
+      r.lookup.get(j).set(name,decision)
+    }
+    return decision
+  })
+}
+function keyOf(i) {
+  return result.layout.keys.map(name=>shown(cell(result.edited,i,name))).join(' / ')
+}
+function explain({i,j,k,name,code}) {
+  const r=result
+  const box=$('evidence')
+  box.replaceChildren()
+  box.hidden=false
+  const head=element('div',box)
+  head.className='pair'
+  element('strong',head,keyOf(i)+' · '+name+' · '+messages.get(code))
+  const close=element('button',head,'关闭')
+  close.onclick=()=>{box.hidden=true}
+  const cleared=code==='applied' && cell(r.edited,i,name)===''
+  element('p',box,cleared?'手填表主动清空了这一格，新表仍是原值，已同步清空。':actions[code])
+  const wrap=element('div',box)
+  wrap.className='grid'
+  const table=element('table',wrap)
+  const top=element('tr',element('thead',table))
+  const fields=[...r.layout.keys,...r.layout.checks,name]
+  for (const title of ['来源',...fields]) element('th',top,title).scope='col'
+  const body=element('tbody',table)
+  function line(label,data,idx) {
+    const tr=element('tr',body)
+    element('td',tr,label+(idx?' · 第 '+data[idx].line+' 行':''))
+    if (!idx) {
+      element('td',tr,'没有可对照的唯一记录').colSpan=fields.length
+      return
+    }
+    for (const field of fields) {
+      const v=cell(data,idx,field)
+      const td=element('td',tr,shown(v))
+      if (v!==cell(r.edited,i,field)) td.className='flagged'
     }
   }
-  if (rows.length === 1) {
-    const empty = element('td',element('tr',body),tab === 'review' ? '全部通过，无待核对项。' : '只有表头。')
-    empty.colSpan = columns.length
+  if (r.base && (k || code.endsWith('_baseline'))) line('原始版',r.base,k)
+  line('手填表',r.edited,i)
+  line('新表',r.fresh,j)
+  element('strong',box,j?'合并后 · '+shown(r.rows[j][r.rows[0].indexOf(name)]):'未写入任何新表行')
+  box.focus({preventScroll:true})
+  box.scrollIntoView({block:'nearest'})
+}
+function show(tab,filter='') {
+  if (!result) return
+  view=tab
+  page=0
+  $('find').value=''
+  const select=$('reason')
+  select.hidden=view==='csv'
+  select.replaceChildren()
+  element('option',select,'全部判定').value=''
+  if (view!=='csv') {
+    if (tab==='audit') element('option',select,'无需更改').value='unchanged'
+    const counts=new Map()
+    for (const {code} of result.log) {
+      if (tab==='audit' || needsReview(code)) counts.set(code,(counts.get(code)||0)+1)
+    }
+    for (const [code,num] of counts) element('option',select,messages.get(code)+' · '+num).value=code
+    if (filter==='applied' && !counts.has(filter)) element('option',select,'已写入 · 0').value=filter
+    select.value=filter
   }
-  grid.parentElement.scrollTop = 0
-  grid.parentElement.scrollLeft = 0
-  const info = tab === 'csv' ? '保留新表顺序。「—」表示空值，不会写进文件。'
-    : '行号按原 CSV 的实际行数计算，表头为第 1 行。下载保留英文判定码。'
-  $('caption').textContent = (truncated ? '只预览前 100 条，下载包含全部记录。' : '') + info
-  $('save').textContent = '下载 ' + names[tab] + ' ↓'
-  $('results').hidden = false
-  $('scrollTip').hidden = grid.scrollWidth <= grid.parentElement.clientWidth + 1
+  for (const button of document.querySelectorAll('[data-tab]')) {
+    button.setAttribute('aria-pressed',String(tab===button.dataset.tab))
+  }
+  $('save').textContent='下载 '+names[tab]+' ↓'
+  $('results').hidden=false
+  render()
+}
+function needsReview(code) { return code!=='applied' && !normal.has(code) }
+function render() {
+  if (!result) return
+  const r=result
+  const csv=view==='csv'
+  const term=$('find').value.toLowerCase()
+  const filter=$('reason').value
+  const contains=v=>v?.toLowerCase().includes(term)
+  const items=csv ? r.rows.map((_,j)=>j).filter(j=>j && (!term || r.rows[j].some(contains))) :
+    r.log.filter(({i,j,k,name,code})=>{
+      if (view==='review' && !needsReview(code)) return false
+      if (filter && !(filter==='unchanged'?normal.has(code):filter===code)) return false
+      if (!term) return true
+      return [name,code,messages.get(code)].some(contains) ||
+        [...r.layout.keys,...r.layout.checks,name].some(field=>
+          contains(cell(r.edited,i,field)) || contains(cell(r.fresh,j,field)) ||
+          contains(cell(r.base,k,field)))
+    })
+  $('evidence').hidden=true
+  const grid=$('preview')
+  grid.replaceChildren()
+  const header=element('tr',element('thead',grid))
+  const columns=csv?r.rows[0]:['定位记录','手填列','手填 → 新表行','判定 · 点开对照']
+  for (const name of columns) element('th',header,name).scope='col'
+  const body=element('tbody',grid)
+  const start=page*pageSize
+  const end=Math.min(start+pageSize,items.length)
+  for (const item of items.slice(start,end)) {
+    const tr=element('tr',body)
+    if (csv) {
+      for (const [col,v] of r.rows[item].entries()) {
+        const td=element('td',tr)
+        const d=r.lookup.get(item)?.get(columns[col])
+        if (d && (d.code==='applied' || needsReview(d.code))) {
+          td.className=d.code==='applied'?'written':'flagged'
+          const btn=element('button',td,v ? shown(v) : (d.code==='applied'?'已清空':'待核对'))
+          btn.title=messages.get(d.code)+' · 点击查看依据'
+          btn.onclick=()=>explain(d)
+        } else if (v==='') {
+          td.className='empty'
+          td.textContent='—'
+          td.title='空值'
+        } else td.textContent=shown(v)
+      }
+    } else {
+      const {i,j,name,code}=item
+      element('td',tr,keyOf(i))
+      element('td',tr,name)
+      element('td',tr,r.edited[i].line+' → '+(j?r.fresh[j].line:'—'))
+      const td=element('td',tr)
+      td.className=code==='applied'?'written':needsReview(code)?'flagged':''
+      const btn=element('button',td,messages.get(code))
+      btn.title=code
+      btn.onclick=()=>explain(item)
+    }
+  }
+  if (!items.length) {
+    const empty=term || filter?'没有符合筛选条件的记录。':view==='review'?'全部通过，无待核对项。':'只有表头。'
+    element('td',element('tr',body),empty).colSpan=columns.length
+  }
+  $('pages').hidden=items.length<=pageSize
+  $('prev').disabled=!page
+  $('next').disabled=end===items.length
+  $('range').textContent=items.length?(start+1)+'–'+end+' / '+items.length:'0 条'
+  grid.parentElement.scrollTop=0
+  grid.parentElement.scrollLeft=0
+  $('caption').textContent=(items.length>pageSize?'每页 100 条。':'')+(csv
+    ? '点击绿色写入格或橙色待核对格查看依据。空值标记与不可见字符转义仅用于预览。'
+    : '点击判定对照原文。行号按原 CSV 实际起始行计算，下载保留英文判定码。')
+  $('scrollTip').hidden=grid.scrollWidth<=grid.parentElement.clientWidth+1
+}
+$('find').oninput=$('reason').onchange=()=>{page=0;render()}
+$('prev').onclick=()=>{page--;render()}
+$('next').onclick=()=>{page++;render()}
+for (const btn of document.querySelectorAll('[data-jump]')) {
+  btn.onclick=()=>btn.dataset.jump==='review'?show('review'):show('audit',btn.dataset.jump)
 }
 function reportError({line, message}) {
   const labels = {edited:'手填表', fresh:'新表', baseline:'原始版'}
@@ -372,6 +532,11 @@ function reportError({line, message}) {
   const messageText = match ? match[2] : message
   const translations = new Map([
     ['inconsistent number of fields','这一行的列数和表头不同，请检查逗号和引号。'],
+    ['NUL byte in CSV','检测到空字节，请从源文件重新导出 CSV UTF-8。'],
+    ['settings must be an object','请用大括号包住 JSON 配置。'],
+    ['append_missing_notes must be a boolean','补列设置只能填 true 或 false。'],
+    ['settings must be arrays of column names','每项用途都应为列名数组。'],
+    ['expected keys, checks, notes and optional append_missing_notes','请填写 keys、checks、notes，可选 append_missing_notes。'],
     ['missing header','请在第一行填写列名。'], ['blank header','请补齐空白列名。'],
     ['keys, checks and notes are all required','定位、核对和带回内容各至少需要一列。'],
     ['unclosed quoted field','请补上缺失的结束引号。'],
@@ -387,6 +552,13 @@ function reportError({line, message}) {
 }
 function run(scroll = false) {
   invalidate('')
+  for (const [key,input] of inputs) {
+    if (input.failure && (key!=='base' || $('three').checked)) {
+      invalidate(input.failure,true)
+      input.area.focus()
+      return
+    }
+  }
   if (!$('advanced').checked) {
     updatePicker()
     if (selectionIssue) {
@@ -399,14 +571,13 @@ function run(scroll = false) {
   $('guide').hidden = true
   try {
     const config = $('config').value.replace(/^\uFEFF/,'')
-    const report = JSON.parse($('three').checked
-      ? apply_edits(config, value('base'),value('edited'),value('fresh'))
-      : apply_notes(config, value('edited'),value('fresh')))
+    const report = JSON.parse(inspect_tables(config,value('edited'),value('fresh'),$('three').checked,value('base')))
     if (report.error) {
       $('settings').open = true
       invalidate(reportError(report.error), true)
     } else {
       result = report
+      prepareRows()
       for (const [key,n] of Object.entries(report.totals)) $(key).textContent = String(n)
       show('csv')
     }
@@ -423,6 +594,7 @@ function load(name, scroll = false) {
   const example = examples[name]
   for (const [key, input] of inputs) {
     input.revision++
+    input.failure=null
     input.original = example[key]
     input.area.value = example[key]
     input.filename.textContent=''

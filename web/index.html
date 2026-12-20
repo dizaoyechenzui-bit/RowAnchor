@@ -22,8 +22,8 @@
 <main class="wrap">
   <div class="intro">
     <div>
-      <h1>新表换了行，备注跟对人。</h1>
-      <p>用编号定位，再核对独立字段。遇到冲突，保留新版原值，列出待核对项。</p>
+      <h1>换了新表，备注跟着记录走。</h1>
+      <p>先找编号，再核对行程号、批次或版本。对不上就保留新表原值。</p>
     </div>
     <div class="source-choice">
       <div class="examples" role="group" aria-label="载入示例">
@@ -84,23 +84,33 @@
       <p id="sampleNote" hidden></p>
       <div id="results" hidden>
         <div class="stats" aria-live="polite">
-          <div><span>已写入</span><b id="applied"></b></div>
-          <div><span>无需更改</span><b id="unchanged"></b></div>
-          <div><span>待核对</span><b id="review"></b></div>
+          <button data-jump="applied"><span>已写入 ↗</span><b id="applied"></b></button>
+          <button data-jump="unchanged"><span>无需更改 ↗</span><b id="unchanged"></b></button>
+          <button data-jump="review"><span>待核对 ↗</span><b id="review"></b></button>
         </div>
         <div class="tabs" role="group" aria-label="选择预览文件">
           <button data-tab="csv" aria-pressed="true">合并结果</button>
           <button data-tab="review" aria-pressed="false">待核对</button>
           <button data-tab="audit" aria-pressed="false">完整记录</button>
         </div>
+        <div class="tools">
+          <input id="find" type="search" autocomplete="off" aria-label="搜索当前结果" placeholder="查编号、核对字段或备注">
+          <select id="reason" aria-label="筛选判定原因" hidden></select>
+          <span id="range" aria-live="polite"></span>
+          <div id="pages" hidden>
+            <button id="prev" aria-label="上一页">←</button>
+            <button id="next" aria-label="下一页">→</button>
+          </div>
+        </div>
         <p class="hint" id="scrollTip" hidden>向右滚动表格可查看其余列。</p>
         <div class="grid" tabindex="0" role="region" aria-label="表格预览">
           <table id="preview"></table>
         </div>
         <p class="hint" id="caption"></p>
+        <section id="evidence" hidden aria-label="判定依据" tabindex="-1"></section>
         <div class="export">
           <button id="save">下载当前 CSV ↓</button>
-          <p class="hint">导出保留原文。请按纯文本导入，避免表格软件执行公式或丢失前导零。</p>
+          <p class="hint">下载包含当前标签的全部记录，筛选只影响预览。请按纯文本导入，避免表格软件执行公式或丢失前导零。</p>
         </div>
       </div>
     </section>

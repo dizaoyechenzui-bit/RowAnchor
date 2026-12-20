@@ -29,3 +29,12 @@ test "CSV round trip includes empty fields and exact whitespace" {
   assert_eq(decode_csv(""), Ok([]))
   assert_eq(decode_csv("a,"), Ok([{ line: 1, fields: ["a", ""], }]))
 }
+
+///|
+test "reject embedded NUL with physical line, including quoted cells" {
+  guard decode_csv("id,n\r\n1,\"a\r\nb\u0000\"") is Err(problem) else {
+    fail("accepted NUL")
+  }
+  assert_eq(problem.line, 3)
+  assert_eq(problem.message, "NUL byte in CSV")
+}

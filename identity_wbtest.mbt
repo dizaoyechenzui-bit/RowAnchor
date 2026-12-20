@@ -3,7 +3,8 @@ test "blank-looking IDs, guards and headers cannot anchor annotations" {
   for
     space in [
       "\u00a0", "\u3000", "\u2000", "\u200b", "\u202f", "\uFEFF", "\u202E", "\u2060",
-      "\t\u200c \u3000", "\u0000",
+      "\t\u200c \u3000", "\u0000", "\u034F", "\u180E", "\u3164", "\uFE0F", "\u2800",
+      "\u115F", "\u{E0061}",
     ] {
     let src = item(space, "x", "note")
     let dst = item(space, "x", "")
@@ -24,6 +25,10 @@ test "blank-looking IDs, guards and headers cannot anchor annotations" {
     )
     let edited = header + "\nA," + space + ",T1,ok,Tom"
     let fresh = header + "\nA," + space + ",T1,,"
+    if space == "\u0000" {
+      assert_true(refresh(edited, fresh, sample_layout()) is Err(_))
+      continue
+    }
     guard refresh(edited, fresh, sample_layout()) is Ok(result) else {
       fail("layout")
     }

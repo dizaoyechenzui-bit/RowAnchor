@@ -91,3 +91,13 @@ test('an explicit baseline enables safe deletion',t => {
   assert.equal(r.status,0,r.stderr)
   assert.ok(readFileSync(join(out,'refreshed.csv'),'utf8').includes('"A","","Pat"'))
 })
+
+test('never silently select the last of two fresh exports', t => {
+  const {out} = run(t)
+  const r = spawnSync(process.execPath, [join(here,'rowanchor.mjs'),
+    '--layout',fixture('layout.json'),'--edited',fixture('edited.csv'),
+    '--fresh',fixture('edited.csv'),'--fresh='+fixture('fresh.csv'),'--out',out], {encoding:'utf8'})
+  assert.equal(r.status,2)
+  assert.match(r.stderr,/Repeated option --fresh/)
+  assert.equal(existsSync(out),false)
+})

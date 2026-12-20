@@ -43,25 +43,101 @@ pub(all) struct Plan {
 }
 
 ///|
-fn positions(rows : Array[Entry]) -> Map[String, Int32] {
-  let index : Map[String, Int32] = Map([])
-  for i, row in rows {
-    if index.contains(row.id) {
-      index[row.id] = -1
-    } else {
-      index[row.id] = i
-    }
-  }
-  index
+priv struct Index {
+  ids : Array[String]
+  witnesses : Array[String]
+  positions : Map[String, Int32]
 }
 
 ///|
-fn match_entry(src : Entry, dest : Entry) -> Status {
-  if src.note == "" {
-    NoNote
-  } else if dest.note == src.note {
+fn index_rows(ids : Array[String], witnesses : Array[String]) -> Index {
+  let positions : Map[String, Int32] = Map([])
+  for i, id in ids {
+    positions[id] = if positions.contains(id) { -1 } else { i }
+  }
+  { ids, witnesses, positions, }
+}
+
+///|
+fn index_entries(rows : Array[Entry]) -> Index {
+  index_rows(rows.map(e => e.id), rows.map(e => e.witness))
+}
+
+///|
+/// Align once per source row, independently of the number of annotation columns.
+/// Never expose an arbitrary target for a duplicate key.
+priv struct Link {
+  target : Int32?
+  prior : Int32?
+  blocked : Status?
+}
+
+///|
+fn align(src : Index, dst : Index, base : Index?, i : Int32) -> Link {
+  let id = src.ids[i]
+  let witness = src.witnesses[i]
+  fn stop(status : Status) -> Link {
+    { target: None, prior: None, blocked: Some(status), }
+  }
+  if blank_identity(id) {
+    return stop(MissingId)
+  }
+  if src.positions[id] < 0 {
+    return stop(DuplicateSource)
+  }
+  guard dst.positions.get(id) is Some(j) else { return stop(MissingTarget) }
+  if j < 0 {
+    return stop(DuplicateTarget)
+  }
+  let target = Some(j)
+  let check = dst.witnesses[j]
+  if blank_identity(witness) || blank_identity(check) {
+    return { target, prior: None, blocked: Some(MissingGuard), }
+  }
+  if witness != check {
+    return { target, prior: None, blocked: Some(IdentityChanged), }
+  }
+  guard base is Some(old) else {
+    return { target, prior: None, blocked: None, }
+  }
+  guard old.positions.get(id) is Some(k) else {
+    return { target, prior: None, blocked: Some(MissingBaseline), }
+  }
+  if k < 0 {
+    return { target, prior: None, blocked: Some(DuplicateBaseline), }
+  }
+  let prior = Some(k)
+  let blocked = if blank_identity(old.witnesses[k]) {
+    Some(MissingGuard)
+  } else if old.witnesses[k] != witness {
+    Some(IdentityChanged)
+  } else {
+    None
+  }
+  { target, prior, blocked, }
+}
+
+///|
+fn resolve_cell(
+  link : Link,
+  note : String,
+  live : (Int32) -> String,
+  before : (Int32) -> String,
+) -> Status {
+  if link.blocked is Some(reason) {
+    return reason
+  }
+  guard link.target is Some(j) else { return MissingTarget }
+  let expected = link.prior.map_or("", before)
+  if note == expected {
+    if link.prior is None {
+      NoNote
+    } else {
+      Unedited
+    }
+  } else if note == live(j) {
     AlreadyPresent
-  } else if dest.note != "" {
+  } else if expected != live(j) {
     Conflict
   } else {
     Applied
@@ -70,48 +146,30 @@ fn match_entry(src : Entry, dest : Entry) -> Status {
 
 ///|
 /// Refresh a single annotation column. Never overwrite a nonempty note.
-/// Both arguments remain untouched. Unknown target rows stay in output order.
 pub fn carry(previous : Array[Entry], fresh : Array[Entry]) -> Plan {
-  project(previous, fresh, match_entry)
+  project(previous, fresh, None)
 }
 
 ///|
 fn project(
   previous : Array[Entry],
   fresh : Array[Entry],
-  resolve : (Entry, Entry) -> Status,
+  baseline : Array[Entry]?,
 ) -> Plan {
-  let left = positions(previous)
-  let right = positions(fresh)
+  let src = index_entries(previous)
+  let dst = index_entries(fresh)
+  let old = baseline.map(index_entries)
   let rows = fresh.copy()
   let decisions : Array[Decision] = []
-  for i, src in previous {
-    let (target, status) : (Int32?, Status) = if blank_identity(src.id) {
-      (None, MissingId)
-    } else if left[src.id] < 0 {
-      (None, DuplicateSource)
-    } else {
-      match right.get(src.id) {
-        None => (None, MissingTarget)
-        Some(j) if j < 0 => (None, DuplicateTarget)
-        Some(j) => {
-          let dst = fresh[j]
-          let outcome = if blank_identity(src.witness) ||
-            blank_identity(dst.witness) {
-            MissingGuard
-          } else if src.witness != dst.witness {
-            IdentityChanged
-          } else {
-            resolve(src, dst)
-          }
-          (Some(j), outcome)
-        }
-      }
+  for i, entry in previous {
+    let link = align(src, dst, old, i)
+    let status = resolve_cell(link, entry.note, j => fresh[j].note, k => {
+      baseline.unwrap()[k].note
+    })
+    if status == Applied && link.target is Some(j) {
+      rows[j] = { ..fresh[j], note: entry.note, }
     }
-    if target is Some(j) && status == Applied {
-      rows[j] = { ..fresh[j], note: src.note, }
-    }
-    decisions.push({ source: i, target, status, })
+    decisions.push({ source: i, target: link.target, status, })
   }
   { rows, decisions, }
 }

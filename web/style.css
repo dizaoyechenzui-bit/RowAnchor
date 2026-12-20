@@ -85,11 +85,11 @@ textarea.dragging {outline:2px dashed var(--accent); outline-offset:-3px; backgr
 .primary {width:100%; padding:10px; background:var(--accent); color:white}
 .primary span {padding-left:4px}
 .primary:hover,#save:hover {background:#00483c; color:white}
-button:disabled {opacity:.6; cursor:progress}
+button:disabled {opacity:.6; cursor:default}
 .stats {display:grid; grid-template-columns:repeat(3,1fr); gap:9px; margin:20px 0 12px}
-.stats div {padding:14px 17px; border-radius:9px; background:var(--wash); color:var(--accent)}
-.stats div:nth-child(2) {background:#eff2f3; color:#47575d}
-.stats div:last-child {background:#fff2dc; color:var(--warm)}
+.stats button {padding:14px 17px; border-radius:9px; background:var(--wash); color:var(--accent)}
+.stats button:nth-child(2) {background:#eff2f3; color:#47575d}
+.stats button:last-child {background:#fff2dc; color:var(--warm)}
 .stats span {font-size:13px; font-weight:600}
 .stats b {display:block; font:600 30px/1.2 var(--code); margin-top:6px; overflow-wrap:anywhere}
 .tabs {display:flex; gap:18px}
@@ -127,7 +127,7 @@ footer {font:12px var(--code); color:var(--muted); margin:22px 0 30px}
   .topline {height:57px}
 }
 @media(max-width:420px) {
-  .stats div {padding:12px 8px}
+  .stats button {padding:12px 8px}
   .column-choice select {height:40px}
   .pick {min-height:34px}
   .grid td,.grid th {min-width:92px; padding:10px}
@@ -138,4 +138,27 @@ footer {font:12px var(--code); color:var(--muted); margin:22px 0 30px}
   .offline {font-size:11px}
   .panel {padding:14px}
   h1 {font-size:23px}
+}
+
+.stats button {text-align:left; transition:box-shadow .15s; min-width:0}
+.stats button:hover {box-shadow:inset 0 0 0 2px currentColor}
+.tools {display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:12px 0; color:var(--muted); font-size:13px}
+.tools input,.tools select {background:#fff; color:var(--ink); font:inherit; border:1px solid #c3d4ce; border-radius:6px; padding:7px; min-width:0; max-width:100%}
+.tools input {flex:1 1 160px}
+.tools button {padding:5px 9px; background:#f1f6f4}
+#range {font-variant-numeric:tabular-nums; margin-left:auto}
+td button {padding:0; border-radius:0; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; text-decoration:underline dotted; text-underline-offset:4px; font-weight:inherit}
+td button:hover {text-decoration-style:solid}
+#evidence {background:#f7faf8; padding:14px; margin:15px 0; border-left:3px solid var(--accent); font-size:14px; overflow-wrap:anywhere; scroll-margin:12px}
+#evidence .grid {margin:12px 0; background:white; max-height:265px}
+#evidence .pair {align-items:start}
+#evidence button {padding:0; color:var(--accent); flex-shrink:0}
+#evidence p {margin-top:6px; color:var(--muted)}
+#evidence td:first-child {white-space:nowrap}
+#evidence td,#evidence th {padding:9px}
+#evidence:focus {outline:none}
+@media(max-width:480px) {
+  .stats button {padding:10px 6px}
+  .stats span {font-size:12px}
+  #evidence {padding:10px}
 }

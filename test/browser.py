@@ -62,6 +62,11 @@ def check(browser, folder):
     assert totals() == [2, 1, 1]
     rows = download("refreshed.csv")
     assert [r[-1] for r in rows[1:]] == ["已验收", "已出库", "", "已盘点"]
+    click("td.written button:text-is('已清空')")
+    assert "临时留样" in text("#evidence") and "主动清空" in text("#evidence")
+    click("[data-jump=review]")
+    click("#preview td button")
+    assert all(v in text("#evidence") for v in ("待上架", "移至冷库", "已出库", "C5"))
     click("#cuts")
     assert totals() == [4, 0, 4] and not page.is_checked("#three")
     assert "S02" in text("#sampleNote")
@@ -72,6 +77,17 @@ def check(browser, folder):
     assert rows[3][-2:] == rows[4][-2:] == ["", ""]
     click("[data-tab=review]")
     assert len(download("review.csv")) == 5
+    page.select_option("#reason","identity_changed")
+    page.fill("#find","删掉结尾")
+    assert page.locator("#preview tbody tr").count()==1
+    page.locator("#preview button").first.click()
+    assert all(v in text("#evidence") for v in ("B13-v1","B13-v2","S02"))
+    assert "删掉结尾" not in str(download("review.csv"))
+    assert len(download("review.csv")) == 5
+    click("[data-tab=csv]")
+    if "--capture" in sys.argv:
+        page.evaluate("scrollTo(0,0)")
+        page.screenshot(path=str(Path(__file__).resolve().parents[1]/"demo"/"video-review.png"))
     page.set_viewport_size({"width": 375, "height": 830})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.fill("#fresh", "x,y,z")
@@ -129,6 +145,10 @@ def check(browser, folder):
     set_roles("keys", "checks", "notes")
     click("#run")
     assert download("refreshed.csv")[1] == ["001", "ok", "收到"]
+    select(b"\xff")
+    click("#run")
+    assert page.is_hidden("#save") and "暂停" in text("#message")
+    select((title+"001,ok,收到").encode())
     click("#three")
     page.fill("#base", title + "001,ok,以前的备注")
     page.fill("#fresh", title + "001,ok,以前的备注")
@@ -167,6 +187,47 @@ def check(browser, folder):
     click("#run")
     assert page.locator("#preview tbody tr").count() == 100
     assert "100" in text("#caption") and len(download("refreshed.csv")) == 115
+    click("#next")
+    assert page.locator("#preview tbody tr").count()==14
+    page.fill("#find","114")
+    assert page.locator("#preview tbody tr").count()==1
+    assert len(download("refreshed.csv")) == 115
+    click("[data-jump=review]")
+    assert "核对字段不符" in text("#preview")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    # Work through two genuine local file pickers using fresh synthetic data.
+    click("#personal")
+    page.set_viewport_size({"width": 1280, "height": 900})
+    old = folder / "交接单.csv"
+    new = folder / "重排后.csv"
+    old.write_bytes(('\ufeff区,柜号,运单,交接记录,负责人\r\n'
+                     '南,007,A,"带上""钥匙"",\r\n下午",何\r\n'
+                     '南,7,B,送到东门,周\r\n北,007,C,交保安,姚\r\n'
+                     '南,008,\u3164,不能写,陈\r\n').encode())
+    new.write_bytes(('柜号,区,运单,负责人\r\n7,南,B,方\r\n'
+                     '007,北,D,\r\n007,南,A,\r\n008,南,\u3164,').encode())
+    for idx,path in enumerate([old,new],1):
+        with page.expect_file_chooser() as choose:
+            page.locator("button.pick").nth(idx).click()
+        choose.value.set_files(path)
+        page.wait_for_function("() => !document.getElementById('run').disabled")
+    set_roles("keys","keys","checks","notes","notes")
+    click("#append")
+    click("#run")
+    assert totals()==[3,0,5]
+    assert download("refreshed.csv")==[
+        ["柜号","区","运单","负责人","交接记录"], ["7","南","B","方","送到东门"],
+        ["007","北","D","",""], ["007","南","A","何",'带上"钥匙",\r\n下午'],
+        ["008","南","\u3164","",""]]
+    click("[data-jump=review]")
+    page.select_option("#reason","conflict")
+    click("#preview td button")
+    assert all(v in text("#evidence") for v in ("周","方","第 4 行","第 2 行"))
+    assert ["负责人","4","2","conflict"] in download("review.csv")
+    click("[data-tab=audit]")
+    assert len(download("audit.csv"))==9
+    assert old.read_bytes().startswith(b"\xef\xbb\xbf") and b"007" in new.read_bytes()
     assert not errors, errors
     assert not requests, requests
     print("Offline demo passed on desktop and mobile widths, including all downloads.")

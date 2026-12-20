@@ -8,7 +8,9 @@
 
 解压后打开 `RowAnchor-main → demo → RowAnchor.html`。无需安装开发工具。只想下载一个文件，也可以在 [RowAnchor.html 文件页](demo/RowAnchor.html)点击右上角的「Download raw file」。
 
-点「视频审片」，看看镜头 S01 和 S02。S01 从第一行挪到了第二行，原来的修改意见跟了过去。S02 换了素材版本，旧意见留在「待核对」里。点「用自己的表格」就能换上自己的 CSV，文件留在本机。
+点「视频审片」，看看镜头 S01 和 S02。S01 从第一行挪到了第二行，原来的修改意见跟了过去。S02 换了素材版本，旧意见留在「待核对」里。点击 S02 的橙色「待核对」，核实素材版本从 B13-v1 变成了 B13-v2。点「用自己的表格」就能换上自己的 CSV，文件留在本机。
+
+[评审复跑指南](VERIFY.md) · [本轮实现与边界](VERIFY.md#本轮变化)
 
 ![视频审片示例，S01 的意见随镜头移到第二行，S02 换版后意见留空](demo/video-review.png)
 
@@ -43,7 +45,7 @@ npm run demo
 
 1. 点「用自己的表格」。将有手填内容的旧表放进「手填表」，将系统重新导出的表放进「新表」。可选取文件、拖放或粘贴带表头的 CSV 文本。Excel 工作簿请先另存为 CSV UTF-8。
 2. 在「列名设置」中用下拉菜单选择用途。例如用「镜头号」定位记录，用「素材版本」核对身份，将「修改意见」和「复核人」设为带回内容。每种用途至少选一列，其余列保持忽略。新表缺少手填列时，可勾选允许补列。
-3. 点「核对备注」，查看「待核对」清单。切回「合并结果」下载更新后的表格。「完整记录」可查看所有判定。网页只预览前 100 条，下载包含全部记录。
+3. 点「核对备注」，查看「待核对」清单。切回「合并结果」下载更新后的表格。「完整记录」可查看所有判定。每页显示 100 条。可按编号、内容或原因查找，筛选只影响预览，下载包含当前标签的全部记录。点击绿色、橙色单元格或判定文字，可查看对应原文和行号。
 
 默认只填新表的空白单元格。若要同步有意清空的备注，可勾选「对比原始版本」并提供手填前的原始表。只有高级设置需要编辑 JSON。浏览器文本框可能统一换行符，需要保留原换行时请读取文件并避免手改。
 
@@ -107,9 +109,9 @@ node rowanchor.mjs --layout examples/cuts/layout.json --edited examples/cuts/edi
 ## 实现和边界
 
 - [MoonBit 公共接口](pkg.generated.mbti) 包括内存数组接口 `carry`、`rebase` 和 CSV 接口 `refresh`。后者返回 `Result[Report, Problem]`。用 `report.audit_csv()` 获取待复核项，用 `report.audit_csv(review_only=false)` 查看所有判定。
-- [CSV 解析器](csv.mbt) 支持逗号分隔、文件开头 UTF-8 BOM、双引号转义和引号内换行。输出全部加引号，记录间使用 CRLF。重复表头、字段数不齐或引号错误将终止处理。
+- [CSV 解析器](csv.mbt) 支持逗号分隔、文件开头 UTF-8 BOM、双引号转义和引号内换行。输出全部加引号，记录间使用 CRLF。重复表头、字段数不齐、空字节（NUL）或引号错误将终止处理。
 - 只处理文本 CSV。不会保留工作簿样式，也不会求值或移除公式。**含不可信内容时，请按纯文本导入，避免表格软件执行公式。** 所有输入在内存处理，大型文件请先小规模试跑。
-- [JS 接口](bridge/api.mbt) 只负责参数和结果转换。命令行和网页共用同一套 MoonBit 判定逻辑。
+- [JS 接口](bridge/api.mbt) 只负责参数和结果转换。trace_refresh 可为本地界面保留输入记录及匹配位置，含原文，请勿将其直接写入共享日志。命令行和网页共用同一套 MoonBit 判定逻辑。
 
 ## 验证
 
@@ -120,7 +122,7 @@ moon test --target wasm
 
 `npm test` 运行 Wasm GC 和 JavaScript 目标测试、命令行集成测试、700 轮随机输入对照与重放、64 种三方修改组合。可选的[浏览器测试](test/browser.py)需要 Python Playwright 和 Chromium。构建网页后执行 `python test/browser.py`，也可用环境变量 `BROWSER_CHANNEL=msedge` 选择已安装的 Edge。
 
-发布版本由 `npm run snapshot` 生成。它从 `MOON_HOME`（默认 `~/.moon`）读取本次构建使用的 MoonBit 核心库许可和声明，内嵌至 `demo/RowAnchor.html`。使用 `python test/browser.py --snapshot` 可直接验证仓库内的离线文件。
+运行 npm run verify 可从源码重建并逐字节比对离线页。请使用相同版本工具链。发布版本由 `npm run snapshot` 生成。它从 `MOON_HOME`（默认 `~/.moon`）读取本次构建使用的 MoonBit 核心库许可和声明，内嵌至 `demo/RowAnchor.html`。使用 `python test/browser.py --snapshot` 可直接验证仓库内的离线文件。
 
 ## 来源与许可
 

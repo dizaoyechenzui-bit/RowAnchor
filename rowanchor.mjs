@@ -14,12 +14,19 @@ function read(path) {
 }
 
 function main() {
-  const { values: opts } = parseArgs({
+  const { values: opts, tokens } = parseArgs({
+    tokens: true,
     options: {
       layout: {type: 'string'}, edited: {type: 'string'}, fresh: {type: 'string'},
       out: {type: 'string'}, check: {type: 'boolean'}, base: {type: 'string'}, help: {type: 'boolean', short: 'h'}
     }
   })
+  const seen = new Set()
+  for (const token of tokens) {
+    if (token.kind !== 'option') continue
+    if (seen.has(token.name)) throw Error('Repeated option --' + token.name)
+    seen.add(token.name)
+  }
   if (opts.help) {
     console.log(help)
     return 0

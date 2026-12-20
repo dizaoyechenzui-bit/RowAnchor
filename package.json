@@ -6,6 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "verify": "npm run build && node web/build.mjs --verify",
     "snapshot": "npm run build && node web/build.mjs --snapshot",
     "demo": "npm run build && node web/build.mjs",
     "build": "moon build --release --target js",

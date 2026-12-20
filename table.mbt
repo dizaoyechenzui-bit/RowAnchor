@@ -115,13 +115,16 @@ fn sheet(
 }
 
 ///|
-fn column(data : Sheet, name : String) -> Array[Entry] {
-  let slot = data.columns[name]
-  data.ids.mapi((i, id) => {
-    let witness = data.witnesses[i]
-    let note = data.records[i + 1].fields[slot]
-    Entry::{ id, witness, note, }
-  })
+/// Local diagnostic data. Contains private values and must not be used
+/// in place of the redacted audit export. Indices include the header at 0.
+pub(all) struct Trace {
+  edited : Array[Record]
+  fresh : Array[Record]
+  baseline : Array[Record]?
+  prior_indices : Array[Int32?]
+  target_indices : Array[Int32?]
+  output : Array[Array[String]]
+  report : Report
 }
 
 ///|
@@ -135,6 +138,20 @@ pub fn refresh(
   baseline? : String,
   append_missing_notes~ : Bool = false,
 ) -> Result[Report, Problem] {
+  trace_refresh(edited, fresh, layout, baseline?, append_missing_notes~).map(trace => {
+    trace.report
+  })
+}
+
+///|
+/// Use the same reconciliation pass to retain row provenance for local inspection.
+pub fn trace_refresh(
+  edited : String,
+  fresh : String,
+  layout : Layout,
+  baseline? : String,
+  append_missing_notes~ : Bool = false,
+) -> Result[Trace, Problem] {
   let src = match sheet(edited, layout, "edited") {
     Ok(value) => value
     Err(e) => return Err(e)
@@ -153,24 +170,41 @@ pub fn refresh(
   }
   let output = dst.records.map(r => r.fields.copy())
   let changes = []
+  fn index(data : Sheet) -> Index {
+    index_rows(data.ids, data.witnesses)
+  }
+  let left = index(src)
+  let right = index(dst)
+  let old = original.map(index)
+  let links = src.ids.mapi((i, _) => align(left, right, old, i))
   for name in layout.notes {
-    let a = column(src, name)
-    let b = column(dst, name)
-    let plan = match original {
-      None => carry(a, b)
-      Some(base) => rebase(column(base, name), a, b)
-    }
-    for d in plan.decisions {
-      if d.status == Applied && d.target is Some(j) {
-        output[j + 1][dst.columns[name]] = plan.rows[j].note
+    let a = src.columns[name]
+    let b = dst.columns[name]
+    let c = original.map_or(0, base => base.columns[name])
+    for i, link in links {
+      let record = src.records[i + 1]
+      let note = record.fields[a]
+      let status = resolve_cell(link, note, j => dst.records[j + 1].fields[b], k => {
+        original.unwrap().records[k + 1].fields[c]
+      })
+      if status == Applied && link.target is Some(j) {
+        output[j + 1][b] = note
       }
       changes.push(Change::{
         column: name,
-        source_line: src.records[d.source + 1].line,
-        target_line: d.target.map(j => dst.records[j + 1].line),
-        status: d.status,
+        source_line: record.line,
+        target_line: link.target.map(j => dst.records[j + 1].line),
+        status,
       })
     }
   }
-  Ok({ csv: encode_csv(output), changes, })
+  Ok({
+    edited: src.records,
+    fresh: dst.records,
+    baseline: original.map(b => b.records),
+    prior_indices: links.map(l => l.prior.map(i => i + 1)),
+    target_indices: links.map(l => l.target.map(i => i + 1)),
+    output,
+    report: { csv: encode_csv(output), changes, },
+  })
 }

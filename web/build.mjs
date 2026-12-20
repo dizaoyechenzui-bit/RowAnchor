@@ -30,7 +30,8 @@ console.log('Open dist/RowAnchor.html in a modern browser. No server required.')
 
 // Only release snapshots are checked in. Include the notices from the SDK
 // actually used to compile this copy of the MoonBit runtime and standard library.
-if (process.argv.includes('--snapshot')) {
+const verify = process.argv.includes('--verify')
+if (verify || process.argv.includes('--snapshot')) {
   const core = join(process.env.MOON_HOME || join(homedir(), '.moon'), 'lib', 'core')
   const notices = [
     read('../LICENSE'), 'MoonBit core',
@@ -41,7 +42,15 @@ if (process.argv.includes('--snapshot')) {
     '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">' + notices + '</pre></details>'
   const snapshot = html.replace('</main>', () => legal + '\n</main>')
   const folder = new URL('../demo/', import.meta.url)
-  mkdirSync(folder, {recursive:true})
-  writeFileSync(new URL('RowAnchor.html', folder), snapshot)
-  console.log('Release copy written to demo/RowAnchor.html.')
+  const file = new URL('RowAnchor.html', folder)
+  if (verify) {
+    if (readFileSync(file,'utf8') !== snapshot) {
+      throw Error('Snapshot differs. Check SDK version, then run npm run snapshot and inspect the diff.')
+    }
+    console.log('Verified demo/RowAnchor.html byte for byte.')
+  } else {
+    mkdirSync(folder, {recursive:true})
+    writeFileSync(file, snapshot)
+    console.log('Release copy written to demo/RowAnchor.html.')
+  }
 }

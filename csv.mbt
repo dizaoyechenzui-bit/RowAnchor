@@ -1,6 +1,6 @@
 ///|
 /// Logical CSV records with their one-based physical starting lines.
-#derive(Eq, Debug)
+#derive(Eq, Debug, ToJson)
 pub(all) struct Record {
   line : Int32
   fields : Array[String]
@@ -39,6 +39,9 @@ pub fn decode_csv(input : String) -> Result[Array[Record], Problem] {
       if c == '\uFEFF' {
         continue
       }
+    }
+    if c == '\u0000' {
+      return Err({ line, message: "NUL byte in CSV", })
     }
     let paired = cr && c == '\n'
     cr = c == '\r'
