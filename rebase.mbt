@@ -6,6 +6,7 @@ pub fn rebase(
   baseline : Array[Entry],
   edited : Array[Entry],
   fresh : Array[Entry],
+  guard_placeholders? : Array[String],
 ) -> Plan {
-  project(edited, fresh, Some(baseline))
+  project(edited, fresh, Some(baseline), guard_placeholders)
 }

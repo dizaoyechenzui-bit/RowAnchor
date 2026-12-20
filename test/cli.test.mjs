@@ -101,3 +101,30 @@ test('never silently select the last of two fresh exports', t => {
   assert.match(r.stderr,/Repeated option --fresh/)
   assert.equal(existsSync(out),false)
 })
+
+test('require explicit consent for confusable names and allow only named additions', t => {
+  const {args,invoke,out,dir}=run(t)
+  const files={
+    layout:JSON.stringify({keys:['k'],checks:['w'],notes:['Memo'],append_missing_notes:true}),
+    edited:'k,w,Memo\n008,U,transfer',
+    fresh:'k,w,Ｍｅｍｏ\u200B\n008,U,protected'
+  }
+  for (const [k,v] of Object.entries(files)) {
+    args[k]=join(dir,k)
+    writeFileSync(args[k],v)
+  }
+  const first=invoke()
+  assert.equal(first.status,2)
+  assert.match(first.stderr,/Similar headers.*200B/)
+  assert.ok(!existsSync(out))
+  args['allow-similar-headers']=true
+  args['allowed-added']='["memo"]'
+  assert.match(invoke().stderr,/Unapproved added columns/)
+  assert.ok(!existsSync(out))
+  args.profile=true
+  args['allowed-added']='["Memo"]'
+  const ok=invoke()
+  assert.equal(ok.status,0,ok.stderr)
+  assert.deepEqual(JSON.parse(ok.stderr).appended,['Memo'])
+  assert.match(readFileSync(join(out,'refreshed.csv'),'utf8'),/"protected","transfer"/)
+})

@@ -2,11 +2,15 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { apply_notes, apply_edits } from './_build/js/release/build/bridge/bridge.js'
+import { headerRisks, visibleName } from './web/safety.mjs'
 import { join } from 'node:path'
 
 const help = `node rowanchor.mjs --layout settings.json --edited notes.csv --fresh export.csv
                     (--check | --out NEW_DIRECTORY) [--base original.csv]
 UTF-8 only. No files are sent or overwritten. --check prints counts without writing files.
+--profile prints identity counts and appended names to stderr.
+--allow-similar-headers accepts distinct but lookalike column names.
+--allowed-added JSON_ARRAY restricts new columns to the exact names in the list.
 Exit codes: 0 clean, 2 error, 3 review required.`
 
 function read(path) {
@@ -17,6 +21,7 @@ function main() {
   const { values: opts, tokens } = parseArgs({
     tokens: true,
     options: {
+      profile:{type:'boolean'}, 'allow-similar-headers':{type:'boolean'}, 'allowed-added':{type:'string'},
       layout: {type: 'string'}, edited: {type: 'string'}, fresh: {type: 'string'},
       out: {type: 'string'}, check: {type: 'boolean'}, base: {type: 'string'}, help: {type: 'boolean', short: 'h'}
     }
@@ -48,6 +53,20 @@ function main() {
     throw Error((line ? 'Line ' + line + ' ' : '') + JSON.stringify(message))
   }
 
+  const spec=JSON.parse(layout)
+  const risk=headerRisks(report.headers,[...spec.keys,...spec.checks,...spec.notes])
+  if (risk.length && !opts['allow-similar-headers']) {
+    const labels=risk.flat().map(c=>c.sheet+'['+(c.index+1)+'] '+visibleName(c.name))
+    throw Error('Similar headers: '+JSON.stringify(labels)+'; check names before using --allow-similar-headers')
+  }
+  if (opts['allowed-added']!==undefined) {
+    const allowed=JSON.parse(opts['allowed-added'])
+    if (!Array.isArray(allowed) || !allowed.every(n=>typeof n==='string')) throw Error('--allowed-added requires a JSON string array')
+    const more=report.appended.filter(n=>!allowed.includes(n))
+    if (more.length) throw Error('Unapproved added columns: '+JSON.stringify(more))
+  }
+  if (opts.profile) console.error(JSON.stringify({profiles:report.profiles,appended:report.appended}))
+  else if (Object.values(report.profiles).some(p=>p.weak)) console.error('Repeated identity checks: use --profile to inspect counts.')
   const receipt = JSON.stringify(report.totals)
   if (!opts.check) {
     // Create an exclusive output directory only after all inputs validate.

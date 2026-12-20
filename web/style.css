@@ -172,3 +172,25 @@ td button:hover {text-decoration-style:solid}
   margin-top:9px; font-size:13px; padding:6px 10px}
 .notice button:hover {background:var(--accent); color:#fff}
 #qualityView {padding:0 4px; text-decoration:underline; border:none; margin:0 0 0 5px; background:none; color:var(--accent)}
+
+#risk {margin-top:16px; scroll-margin:20px; outline:none}
+#risk h3 {font-size:18px; margin:0}
+#risk h4 {font-size:15px; margin:0 0 6px}
+#risk .notice {border-radius:3px 9px 9px 3px}
+#risk .notice p {margin:5px 0}
+#risk label {display:flex; align-items:flex-start; gap:8px; margin-top:12px}
+#risk select {max-width:100%; padding:6px; background:white; border:1px solid #b3c9c1; border-radius:6px; color:var(--ink); font:inherit}
+#risk .scopeRow {justify-content:space-between; flex-wrap:wrap; align-items:center}
+#risk input {margin:4px 0 0; flex:none}
+.riskButtons {display:flex; gap:12px; justify-content:flex-end; flex-wrap:wrap; margin-top:15px}
+#proceed {background:var(--accent); color:#fff}
+#proceed:disabled {background:#e3e9e8; color:#576461; opacity:1}
+#risk .line {font-size:13px; padding:7px 0; border-top:1px solid #d9842736; white-space:pre-wrap}
+#risk .line b {display:block; color:var(--ink)}
+#profile,#markerPanel {padding:10px 0; margin:10px 0; border-bottom:1px solid var(--edge)}
+#profileSummary,#markerCount {font-weight:400; font-size:12px; color:var(--muted); overflow-wrap:anywhere}
+#lookalikes,#risk,#metrics,#appendNames,#decisionSummary {overflow-wrap:anywhere}
+#defaults {color:var(--accent); font-size:13px; padding:6px 0}
+#metrics .metric {padding:7px 0; font-size:13px; color:var(--ink)}
+#appendNames {color:var(--accent)}
+#metrics .warning,#profileSummary.warning {color:#924405}

@@ -24,6 +24,7 @@ pub(all) struct Report {
 
 ///|
 priv struct Sheet {
+  marked : Array[Bool]
   original_width : Int32
   records : Array[Record]
   columns : Map[String, Int32]
@@ -53,6 +54,7 @@ fn sheet(
   input : String,
   spec : Layout,
   label : String,
+  tokens : Map[String, Bool],
   append_missing_notes~ : Bool = false,
 ) -> Result[Sheet, Problem] {
   fn problem(line : Int32, message : String) -> Result[Sheet, Problem] {
@@ -98,6 +100,7 @@ fn sheet(
   }
   let keys = spec.keys.map(name => columns[name])
   let checks = spec.checks.map(name => columns[name])
+  let marked = []
   let ids = []
   let witnesses = []
   for i = 1; i < records.length(); i = i + 1 {
@@ -111,14 +114,16 @@ fn sheet(
     }
     ids.push(tuple(rec.fields, keys))
     witnesses.push(tuple(rec.fields, checks))
+    marked.push(checks.any(j => tokens.contains(marker_key(rec.fields[j]))))
   }
-  Ok({ records, columns, ids, witnesses, original_width, })
+  Ok({ records, columns, ids, witnesses, original_width, marked, })
 }
 
 ///|
 /// Local diagnostic data. Contains private values and must not be used
 /// in place of the redacted audit export. Indices include the header at 0.
 pub(all) struct Trace {
+  profiles : Map[String, GuardProfile]
   appended : Array[String]
   edited : Array[Record]
   fresh : Array[Record]
@@ -140,6 +145,7 @@ pub fn refresh(
   baseline? : String,
   append_missing_notes~ : Bool = false,
   restore_missing_notes~ : Bool = false,
+  guard_placeholders? : Array[String],
 ) -> Result[Report, Problem] {
   trace_refresh(
     edited,
@@ -148,6 +154,7 @@ pub fn refresh(
     baseline?,
     append_missing_notes~,
     restore_missing_notes~,
+    guard_placeholders?,
   ).map(trace => trace.report)
 }
 
@@ -160,6 +167,7 @@ pub fn trace_refresh(
   baseline? : String,
   append_missing_notes~ : Bool = false,
   restore_missing_notes~ : Bool = false,
+  guard_placeholders? : Array[String],
 ) -> Result[Trace, Problem] {
   if restore_missing_notes && (!append_missing_notes || baseline is None) {
     return Err({
@@ -167,18 +175,19 @@ pub fn trace_refresh(
       message: "restore_missing_notes requires baseline and append_missing_notes",
     })
   }
-  let src = match sheet(edited, layout, "edited") {
+  let tokens = marker_set(guard_placeholders)
+  let src = match sheet(edited, layout, "edited", tokens) {
     Ok(value) => value
     Err(e) => return Err(e)
   }
-  let dst = match sheet(fresh, layout, "fresh", append_missing_notes~) {
+  let dst = match sheet(fresh, layout, "fresh", tokens, append_missing_notes~) {
     Ok(value) => value
     Err(e) => return Err(e)
   }
   let original = match baseline {
     None => None
     Some(text) =>
-      match sheet(text, layout, "baseline") {
+      match sheet(text, layout, "baseline", tokens) {
         Err(e) => return Err(e)
         Ok(b) => Some(b)
       }
@@ -186,11 +195,18 @@ pub fn trace_refresh(
   let output = dst.records.map(r => r.fields.copy())
   let changes = []
   fn index(data : Sheet) -> Index {
-    index_rows(data.ids, data.witnesses)
+    index_rows(data.ids, data.witnesses, data.marked)
   }
   let left = index(src)
   let right = index(dst)
   let old = original.map(index)
+  let profiles : Map[String, GuardProfile] = {
+    "edited": profile(left),
+    "fresh": profile(right),
+  }
+  if old is Some(o) {
+    profiles["base"] = profile(o)
+  }
   let links = src.ids.mapi((i, _) => align(left, right, old, i))
   let appended = []
   for name in layout.notes {
@@ -235,6 +251,7 @@ pub fn trace_refresh(
     }
   }
   Ok({
+    profiles,
     appended,
     edited: src.records,
     fresh: dst.records,

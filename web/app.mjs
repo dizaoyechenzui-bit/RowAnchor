@@ -1,4 +1,5 @@
-import {inspect_tables, preview_csv} from 'rowanchor:bridge'
+import {headerRisks, visibleName} from './safety.mjs'
+import {inspect_tables, preview_csv, default_markers} from 'rowanchor:bridge'
 
 const examples = /* EXAMPLES */ null
 const exampleNotes = {
@@ -11,7 +12,7 @@ const messages = new Map(Object.entries({
   missing_note_column:'新表整列缺失，待确认恢复',
   applied: '已写入', unedited: '人工未改', no_note: '原备注为空',
   already_present: '新版已有相同内容', conflict: '备注冲突，保留新版',
-  missing_id: '编号不全', missing_guard: '核对字段不全',
+  placeholder_guard:'核对字段是占位值', missing_id: '编号不全', missing_guard: '核对字段不全',
   missing_target: '新版已无此行', missing_baseline: '原始版无此行',
   duplicate_source: '手填表编号重复', duplicate_target: '新表编号重复',
   duplicate_baseline: '原始版编号重复', identity_changed: '核对字段不符'
@@ -19,7 +20,7 @@ const messages = new Map(Object.entries({
 const normal = new Set(['already_present','unedited','no_note'])
 const skipped = code => code.startsWith('no_note_')
 for (const [code,label] of [...messages]) {
-  if (code.startsWith('duplicate_') || ['missing_id','missing_guard','missing_target','identity_changed'].includes(code)) {
+  if (code.startsWith('duplicate_') || ['missing_id','missing_guard','placeholder_guard','missing_target','identity_changed'].includes(code)) {
     messages.set('no_note_'+code,'空备注 · '+label)
     normal.add('no_note_'+code)
   }
@@ -40,6 +41,12 @@ function element(tag, parent, text) {
 }
 function invalidate(message = '输入已更新。点击「核对备注」查看新结果。', error = false) {
   result = null
+  $('risk').hidden=true
+  $('proceed').onclick=null
+  $('checks').onchange=null
+  $('checks').replaceChildren()
+  $('metrics').replaceChildren()
+  $('decisionSummary').textContent=''
   $('results').hidden = true
   $('preview').replaceChildren()
   $('evidence').replaceChildren()
@@ -166,6 +173,7 @@ function field(key, title) {
 }
 function startImport(key) {
   if (!sampleLoaded) return
+  approved=new Set()
   // Discard only sample data. Keep fields the user has already typed into.
   const base = inputs.get('base')
   const useBase = key === 'base' || ($('three').checked && !base.original)
@@ -199,6 +207,16 @@ let roles = new Map()
 let pickerTimer
 let selectionIssue = ''
 let currentHeaders = []
+// Consent is a list of exact column names, never a wildcard across exports.
+let approved = new Set()
+const defaults=JSON.parse(default_markers())
+const markers=()=>$('markers').value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean)
+function markerChange() {
+  $('markerCount').textContent=' · '+markers().length+' 项'
+  if (currentHeaders.length) describeChoice(...currentHeaders)
+}
+$('markers').oninput=()=>{edited();markerChange()}
+$('defaults').onclick=()=>{edited();$('markers').value=defaults.join('\n');markerChange()}
 
 function switchMode() {
   $('rawConfig').hidden = !$('advanced').checked
@@ -210,6 +228,9 @@ function switchMode() {
 function setLayout(spec) {
   $('advanced').checked = false
   $('append').checked = spec.append_missing_notes === true
+  approved=new Set()
+  $('markers').value=(spec.guard_placeholders || defaults).join('\n')
+  $('markerCount').textContent=' · '+markers().length+' 项'
   roles = new Map()
   for (const group of ['keys','checks','notes']) {
     for (const name of spec[group]) roles.set(name,group)
@@ -245,6 +266,15 @@ function describeChoice(editedNames, liveNames, beforeNames) {
   // Include lost roles in the JSON view too. The bridge rejects missing columns.
   for (const [name,use] of lost) spec[use].push(name)
   if ($('append').checked) spec.append_missing_notes=true
+  const names=spec.notes.filter(name=>!liveNames.has(name))
+  const groups=headerRisks({edited:editedNames,fresh:[...liveNames],base:[...(beforeNames || [])]},
+    [...spec.keys,...spec.checks,...spec.notes])
+  $('lookalikes').hidden=!groups.length
+  $('lookalikes').textContent='列名相似，仍按原名区分 · '+groups.map(group=>
+    [...new Set(group.map(c=>visibleName(c.name)))].join(' / ')).join('、')
+  $('appendNames').hidden=!names.length
+  $('appendNames').textContent='需补列 · '+names.map(visibleName).join('、')
+  if (JSON.stringify(markers())!==JSON.stringify(defaults)) spec.guard_placeholders=markers()
   $('config').value=JSON.stringify(spec)
   const required = ['keys','checks','notes'].filter(group=>!spec[group].length)
   const missing = [...spec.keys,...spec.checks,...($('append').checked ? [] : spec.notes)]
@@ -270,6 +300,8 @@ function updatePicker() {
   list.replaceChildren()
   $('lost').hidden=true
   $('appendOption').hidden=true
+  $('appendNames').hidden=true
+  $('lookalikes').hidden=true
   currentHeaders=[]
   try {
     const source=readHeader('edited')
@@ -282,7 +314,7 @@ function updatePicker() {
       const row=element('label',list)
       row.className='column-choice'
       const left=element('span',row)
-      element('b',left,name).title=name
+      element('b',left,visibleName(name)).title='手填表第 '+(i+1)+' 列 · '+visibleName(name)
       const missing=!live.names.has(name)
       const absent=base && !base.names.has(name)
       const preview=element('small',left,absent?'原始版缺少此列':missing?'新表缺少此列':source.example[i] || '首条数据为空')
@@ -358,12 +390,20 @@ $('remap').onclick=()=>{
 $('advanced').onchange=()=>{edited();switchMode()}
 $('append').onchange=()=>{
   edited()
-  if (currentHeaders.length) describeChoice(...currentHeaders)
+  approved=new Set()
+  if (currentHeaders.length) {
+    describeChoice(...currentHeaders)
+    if ($('append').checked) {
+      const spec=JSON.parse($('config').value)
+      approved=new Set(spec.notes.filter(n=>!currentHeaders[1].has(n)))
+    }
+  }
 }
 
 const pageSize=100
 let page=0
 const actions = {
+  placeholder_guard:'核对字段中出现了占位值，不能据此判断身份。请核实原始数据，或在列名设置里调整占位值。',
   missing_note_column:'新表没有这一列。原始版和手填表均有此列，请确认是否恢复手填值。',
   duplicate_source:'请检查手填表里的同号记录，或增加一列定位信息。',
   duplicate_target:'新表里有多个候选位置。请增加定位列，避免选错行。',
@@ -409,7 +449,8 @@ function prepareRows() {
   })
 }
 function keyOf(i) {
-  return result.layout.keys.map(name=>shown(cell(result.edited,i,name))).join(' / ')
+  const keys=result.layout.keys
+  return keys.map(name=>(keys.length>1?visibleName(name)+'＝':'')+shown(cell(result.edited,i,name))).join(' · ')
 }
 function explain({i,j,k,name,code}) {
   const r=result
@@ -504,7 +545,7 @@ function render() {
   grid.replaceChildren()
   const header=element('tr',element('thead',grid))
   const columns=csv?r.rows[0]:['定位记录','手填列','手填 → 新表行','判定 · 点开对照']
-  for (const name of columns) element('th',header,name).scope='col'
+  for (const name of columns) element('th',header,visibleName(name)).scope='col'
   const body=element('tbody',grid)
   const start=page*pageSize
   const end=Math.min(start+pageSize,items.length)
@@ -528,7 +569,7 @@ function render() {
     } else {
       const {i,j,name,code}=item
       element('td',tr,keyOf(i))
-      element('td',tr,name)
+      element('td',tr,visibleName(name))
       element('td',tr,r.edited[i].line+' → '+(j?r.fresh[j].line:'—'))
       const td=element('td',tr)
       td.className=code==='applied'?'written':needsReview(code)?'flagged':''
@@ -567,6 +608,7 @@ function reportError({line, message}) {
     ['inconsistent number of fields','这一行的列数和表头不同，请检查逗号和引号。'],
     ['NUL byte in CSV','检测到空字节，请从源文件重新导出 CSV UTF-8。'],
     ['settings must be an object','请用大括号包住 JSON 配置。'],
+    ['guard_placeholders must be a string array','guard_placeholders 需要填写字符串数组。'],
     ['restore_missing_notes requires baseline and append_missing_notes','恢复缺列需要原始版并开启补列。'],
     ['restore_missing_notes must be a boolean','恢复设置只能填 true 或 false。'],
     ['append_missing_notes must be a boolean','补列设置只能填 true 或 false。'],
@@ -585,7 +627,129 @@ function reportError({line, message}) {
     .replace(/^missing column: /,'缺少列 ')
   return label + (line ? '第 ' + line + ' 行' : '') + ' · ' + detail
 }
-function summaries(restoring,manualRestore) {
+const sheetLabels={edited:'手填表',fresh:'新表',base:'原始版'}
+function metrics(r) {
+  return Object.entries(r.profiles).map(([sheet,p])=>({
+    text:sheetLabels[sheet]+' · '+p.total+' 行，'+p.distinct+' 组有效值，最多重复 '+p.peak+
+      ' 次，空缺 '+p.blank+' 行，占位 '+p.placeholders+' 行',
+    ...p
+  }))
+}
+function showProfile(r,review) {
+  const notes=[...review.confirmed]
+  if (r.appended.length) notes.push('已补列 · '+r.appended.map(visibleName).join('、'))
+  if (review.omitted.length) notes.push('本次不带回 · '+review.omitted.map(visibleName).join('、'))
+  $('decisionSummary').textContent=notes.join('。')
+  $('decisionSummary').hidden=!notes.length
+  const rows=metrics(r)
+  const warning=rows.some(p=>p.weak || p.blank || p.placeholders)
+  const label=$('profileSummary')
+  label.textContent=' · '+r.layout.checks.map(visibleName).join(' + ')+(warning?' · 请检查':'')
+  label.classList.toggle('warning',warning)
+  $('profile').open=warning
+  for (const item of rows) {
+    element('p',$('metrics'),item.text).className=item.weak?'metric warning':'metric'
+  }
+  element('p',$('metrics'),'按核对字段组合统计。空白和占位值不能证明身份，重复值也可能是正常批次。').className='hint'
+}
+$('revise').onclick=()=>{
+  invalidate()
+  $('settings').open=true
+  $('settings').scrollIntoView({block:'start'})
+}
+function preflight(r,config) {
+  const names=[...r.layout.keys,...r.layout.checks,...r.layout.notes]
+  const similar=headerRisks(r.headers,names)
+  const extra=r.appended.filter(n=>!approved.has(n))
+  const weak=metrics(r).filter(p=>p.weak)
+  // Do not ask for permission to write when there are no eligible writes.
+  const indices=r.layout.notes.map(n=>r.headers.edited.indexOf(n))
+  let active=0
+  for (let i=1; weak.length && i<r.edited.length && active<5; i++) {
+    if (r.base || indices.some(j=>r.edited[i].fields[j]!=='')) active++
+  }
+  const concern=weak.length && active>=5 && (r.totals.applied || r.codes.includes('missing_note_column'))
+  if (!similar.length && !extra.length && !concern) return false
+  const confirmations=[]
+  const choices=new Map()
+  const panel=$('risk')
+  function section(id,title,detail) {
+    const node=element('section',$('checks'))
+    node.id=id
+    node.className='notice caution'
+    element('h4',node,title)
+    element('p',node,detail)
+    return node
+  }
+  function consent(parent,id,label,summary) {
+    const group=element('label',parent)
+    const check=element('input',group)
+    check.type='checkbox'
+    check.id=id
+    element('span',group,label)
+    confirmations.push({check,summary})
+  }
+  if (similar.length) {
+    const part=section('similar','发现容易混淆的列名','␠ 表示空格。仅按原列名匹配，不会自动合并相似列。以下是各列的首行样本。')
+    for (const group of similar) {
+      for (const {sheet,name,index} of group) {
+        const added=sheet==='fresh' && r.appended.includes(name)
+        const line=element('div',part)
+        line.className='line'
+        element('b',line,sheetLabels[sheet]+' · 第 '+(index+1)+' 列 · '+visibleName(name)+(added?'（将新增）':''))
+        const sample=r[sheet][1]?.fields[index]
+        const raw=shown(sample ?? '')
+        const display=raw.length>60?raw.slice(0,60)+'…':raw
+        const codes=Array.from(name,c=>c.codePointAt(0).toString(16).toUpperCase()).join(' ')
+        element('span',line,(added?'原表没有此列':display)+' · 字符编码 '+codes)
+      }
+    }
+    consent(part,'allowSimilar','已检查上面的差别，按不同列处理','相似列已按原名区分')
+  }
+  if (extra.length) {
+    const part=section('scope','请逐列确认新增范围','这次新表缺少以下未确认的列。请按接收方需要选择，略过的列也不会出现在复核和完整记录中。')
+    for (const name of extra) {
+      const row=element('label',part)
+      row.className='scopeRow'
+      element('span',row,visibleName(name))
+      const choice=element('select',row)
+      choice.setAttribute('aria-label',name+' 的输出范围')
+      for (const [key,label] of [['','请选择'],['skip','本次不带回'],['add','允许新增']]) {
+        element('option',choice,label).value=key
+      }
+      choices.set(name,choice)
+    }
+  }
+  if (concern) {
+    const part=section('weak','身份核对值过于集中 · '+r.layout.checks.map(visibleName).join(' + '),
+      '相同的批号或日期可能无法识别编号复用。建议增加一项独立、稳定的核对字段。')
+    for (const p of weak) element('p',part,p.text)
+    consent(part,'allowWeak','已核实这组字段足以区分记录，继续本次核对','已确认重复的核对值')
+  }
+  const omitted=()=>[...choices].filter(([,choice])=>choice.value==='skip').map(([n])=>n)
+  function update() {
+    const empty=omitted().length===r.layout.notes.length
+    $('scopeHint').textContent=empty?'没有剩余的带回列，请返回调整用途。':''
+    $('proceed').disabled=empty || confirmations.some(x=>!x.check.checked) ||
+      [...choices.values()].some(x=>!x.value)
+  }
+  $('checks').onchange=update
+  update()
+  $('proceed').onclick=()=>{
+    update()
+    if ($('proceed').disabled) return
+    const skip=omitted()
+    const spec=JSON.parse(config)
+    spec.notes=spec.notes.filter(n=>!skip.includes(n))
+    run(true,false,{config:JSON.stringify(spec),omitted:skip,confirmed:confirmations.map(x=>x.summary)})
+  }
+  panel.hidden=false
+  panel.focus({preventScroll:true})
+  panel.scrollIntoView({block:'nearest'})
+  return true
+}
+
+function summaries(restoring,manualRestore,review) {
   const r=result
   const count=r.log.filter(d=>skipped(d.code)).length
   $('quality').hidden=count===0
@@ -604,11 +768,11 @@ function summaries(restoring,manualRestore) {
     (blocked?'另有 '+blocked+' 格身份未通过，仍需核对。':'')+'已有列仍按三表规则处理。'
   $('restore').hidden=manualRestore || !(ready || filled)
   $('restore').textContent=restoring?'撤销本次恢复':'恢复这 '+ready+' 格手填内容'
-  $('restore').onclick=()=>{ run(false,!restoring); $('recovery').scrollIntoView({block:'nearest'}) }
+  $('restore').onclick=()=>{ run(false,!restoring,review); $('recovery').scrollIntoView({block:'nearest'}) }
 }
 $('qualityView').onclick=()=>show('audit','skipped')
 
-function run(scroll = false, restoring = false) {
+function run(scroll = false, restoring = false, preserved = null) {
   invalidate('')
   for (const [key,input] of inputs) {
     if (input.failure && (key!=='base' || $('three').checked)) {
@@ -628,7 +792,7 @@ function run(scroll = false, restoring = false) {
   }
   $('guide').hidden = true
   try {
-    let config = $('config').value.replace(/^\uFEFF/,'')
+    let config = preserved?.config ?? $('config').value.replace(/^\uFEFF/,'')
     if (restoring) {
       // Only after the unmodified JSON was accepted by MoonBit. Keep recovery
       // scoped to this preview; changing an input returns to conservative mode.
@@ -641,9 +805,13 @@ function run(scroll = false, restoring = false) {
       $('settings').open = true
       invalidate(reportError(report.error), true)
     } else {
+      if (!restoring && !preserved && preflight(report,config)) return
       result = report
+      approved=new Set(report.appended)
+      const review=preserved || {config,omitted:[],confirmed:[]}
+      showProfile(report,review)
       prepareRows()
-      summaries(restoring,!restoring && JSON.parse(config).restore_missing_notes===true)
+      summaries(restoring,!restoring && JSON.parse(config).restore_missing_notes===true,review)
       for (const [key,n] of Object.entries(report.totals)) $(key).textContent = String(n)
       show('csv')
     }
@@ -670,6 +838,7 @@ function load(name, scroll = false) {
   }
   $('three').checked = Boolean(example.base)
   setLayout(JSON.parse(example.config))
+  approved=new Set(JSON.parse(example.config).notes.filter(n=>!readHeader('fresh').names.has(n)))
   $('settings').open=false
   for (const id of Object.keys(examples)) $(id).setAttribute('aria-pressed',String(id === name))
   dirty = false

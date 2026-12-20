@@ -6,6 +6,8 @@ pub fn apply_edits(String, String, String, String) -> String
 
 pub fn apply_notes(String, String, String) -> String
 
+pub fn default_markers() -> String
+
 pub fn inspect_tables(String, String, String, Bool, String) -> String
 
 pub fn preview_csv(String) -> String

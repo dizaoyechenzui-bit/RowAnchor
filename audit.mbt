@@ -10,6 +10,7 @@ pub fn Status::code(self : Status) -> String {
     MissingNoteColumn => "missing_note_column"
     Conflict => "conflict"
     MissingId => "missing_id"
+    PlaceholderGuard => "placeholder_guard"
     MissingGuard => "missing_guard"
     MissingTarget => "missing_target"
     MissingBaseline => "missing_baseline"

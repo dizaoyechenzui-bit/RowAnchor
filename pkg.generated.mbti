@@ -7,17 +7,19 @@ import {
 }
 
 // Values
-pub fn carry(Array[Entry], Array[Entry]) -> Plan
+pub fn carry(Array[Entry], Array[Entry], guard_placeholders? : Array[String]) -> Plan
 
 pub fn decode_csv(String) -> Result[Array[Record], Problem]
 
+pub fn default_placeholders() -> Array[String]
+
 pub fn encode_csv(Array[Array[String]]) -> String
 
-pub fn rebase(Array[Entry], Array[Entry], Array[Entry]) -> Plan
+pub fn rebase(Array[Entry], Array[Entry], Array[Entry], guard_placeholders? : Array[String]) -> Plan
 
-pub fn refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool, restore_missing_notes? : Bool) -> Result[Report, Problem]
+pub fn refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool, restore_missing_notes? : Bool, guard_placeholders? : Array[String]) -> Result[Report, Problem]
 
-pub fn trace_refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool, restore_missing_notes? : Bool) -> Result[Trace, Problem]
+pub fn trace_refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool, restore_missing_notes? : Bool, guard_placeholders? : Array[String]) -> Result[Trace, Problem]
 
 // Errors
 
@@ -42,6 +44,16 @@ pub(all) struct Entry {
   id : String
   witness : String
   note : String
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct GuardProfile {
+  total : Int32
+  blank : Int32
+  placeholders : Int32
+  distinct : Int32
+  peak : Int32
+  weak : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -87,6 +99,7 @@ pub(all) enum Status {
   DuplicateTarget
   MissingTarget
   MissingGuard
+  PlaceholderGuard
   IdentityChanged
   Conflict
   Unedited
@@ -104,6 +117,7 @@ pub(all) struct Totals {
 }
 
 pub(all) struct Trace {
+  profiles : Map[String, GuardProfile]
   appended : Array[String]
   edited : Array[Record]
   fresh : Array[Record]

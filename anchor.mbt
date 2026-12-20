@@ -21,6 +21,7 @@ pub(all) enum Status {
   DuplicateTarget
   MissingTarget
   MissingGuard
+  PlaceholderGuard
   IdentityChanged
   Conflict
   Unedited
@@ -46,23 +47,32 @@ pub(all) struct Plan {
 
 ///|
 priv struct Index {
+  marked : Array[Bool]
   ids : Array[String]
   witnesses : Array[String]
   positions : Map[String, Int32]
 }
 
 ///|
-fn index_rows(ids : Array[String], witnesses : Array[String]) -> Index {
+fn index_rows(
+  ids : Array[String],
+  witnesses : Array[String],
+  marked : Array[Bool],
+) -> Index {
   let positions : Map[String, Int32] = Map([])
   for i, id in ids {
     positions[id] = if positions.contains(id) { -1 } else { i }
   }
-  { ids, witnesses, positions, }
+  { ids, witnesses, positions, marked, }
 }
 
 ///|
-fn index_entries(rows : Array[Entry]) -> Index {
-  index_rows(rows.map(e => e.id), rows.map(e => e.witness))
+fn index_entries(rows : Array[Entry], tokens : Map[String, Bool]) -> Index {
+  index_rows(
+    rows.map(e => e.id),
+    rows.map(e => e.witness),
+    rows.map(e => tokens.contains(marker_key(e.witness))),
+  )
 }
 
 ///|
@@ -93,6 +103,9 @@ fn align(src : Index, dst : Index, base : Index?, i : Int32) -> Link {
   }
   let target = Some(j)
   let check = dst.witnesses[j]
+  if src.marked[i] || dst.marked[j] {
+    return { target, prior: None, blocked: Some(PlaceholderGuard), }
+  }
   if blank_identity(witness) || blank_identity(check) {
     return { target, prior: None, blocked: Some(MissingGuard), }
   }
@@ -109,7 +122,9 @@ fn align(src : Index, dst : Index, base : Index?, i : Int32) -> Link {
     return { target, prior: None, blocked: Some(DuplicateBaseline), }
   }
   let prior = Some(k)
-  let blocked = if blank_identity(old.witnesses[k]) {
+  let blocked = if old.marked[k] {
+    Some(PlaceholderGuard)
+  } else if blank_identity(old.witnesses[k]) {
     Some(MissingGuard)
   } else if old.witnesses[k] != witness {
     Some(IdentityChanged)
@@ -154,8 +169,12 @@ fn resolve_cell(
 
 ///|
 /// Refresh a single annotation column. Never overwrite a nonempty note.
-pub fn carry(previous : Array[Entry], fresh : Array[Entry]) -> Plan {
-  project(previous, fresh, None)
+pub fn carry(
+  previous : Array[Entry],
+  fresh : Array[Entry],
+  guard_placeholders? : Array[String],
+) -> Plan {
+  project(previous, fresh, None, guard_placeholders)
 }
 
 ///|
@@ -163,10 +182,12 @@ fn project(
   previous : Array[Entry],
   fresh : Array[Entry],
   baseline : Array[Entry]?,
+  custom : Array[String]?,
 ) -> Plan {
-  let src = index_entries(previous)
-  let dst = index_entries(fresh)
-  let old = baseline.map(index_entries)
+  let tokens = marker_set(custom)
+  let src = index_entries(previous, tokens)
+  let dst = index_entries(fresh, tokens)
+  let old = baseline.map(rows => index_entries(rows, tokens))
   let rows = fresh.copy()
   let decisions : Array[Decision] = []
   for i, entry in previous {

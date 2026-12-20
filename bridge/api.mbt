@@ -32,6 +32,17 @@ fn execute(
     Some(True) => true
     _ => return error_json(0, "restore_missing_notes must be a boolean")
   }
+  let guard_placeholders : Array[String]? = match
+    options.get("guard_placeholders") {
+    None => None
+    Some(v) => {
+      let markers : Array[String] = @json.from_json(v) catch {
+        _ => return error_json(0, "guard_placeholders must be a string array")
+      }
+      Some(markers)
+    }
+  }
+  options.remove("guard_placeholders")
   options.remove("restore_missing_notes")
   options.remove("append_missing_notes")
   let fields : Map[String, Array[String]] = @json.from_json(raw) catch {
@@ -52,18 +63,28 @@ fn execute(
       baseline?,
       append_missing_notes~,
       restore_missing_notes~,
+      guard_placeholders?,
     ) {
     Err(e) => error_json(e.line, e.message)
     Ok(trace) => {
       let report = trace.report
+      let headers : Map[String, Array[String]] = {
+        "edited": trace.edited[0].fields,
+        "fresh": trace.fresh[0].fields,
+      }
+      if trace.baseline is Some(b) {
+        headers["base"] = b[0].fields
+      }
       let out : Json = {
+        "headers": @json.to_json(headers),
+        "profiles": @json.to_json(trace.profiles),
+        "appended": @json.to_json(trace.appended),
         "csv": @json.to_json(report.csv),
         "review": @json.to_json(report.audit_csv()),
         "audit": @json.to_json(report.audit_csv(review_only=false)),
         "totals": @json.to_json(report.totals()),
       }
       if detail && out is Object(payload) {
-        payload["appended"] = @json.to_json(trace.appended)
         payload["edited"] = @json.to_json(trace.edited)
         payload["fresh"] = @json.to_json(trace.fresh)
         payload["base"] = trace.baseline.map_or(null, b => @json.to_json(b))
@@ -124,4 +145,10 @@ pub fn inspect_tables(
     },
     detail=true,
   )
+}
+
+///|
+#export_name("default_markers")
+pub fn default_markers() -> String {
+  @json.to_json(@anchor.default_placeholders()).stringify()
 }

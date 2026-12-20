@@ -305,6 +305,50 @@ def check(browser, folder):
     assert len(download("audit.csv"))==122
     click("[data-tab=review]")
     assert len(download("review.csv"))==1
+    # Mixed confirmations, canceled preview, opt-out and audit scope.
+    click("#personal")
+    page.set_viewport_size({"width":390,"height":844})
+    page.fill("#edited","位,单,留言,私注\n"+"".join(f"{i},秋,提货,财务{i}\n" for i in range(5)))
+    page.fill("#fresh","位,单,私注\n1,秋,\n")
+    click("#run")
+    set_roles("keys","checks","notes","notes")
+    click("#append")
+    page.fill("#fresh","位,单,留言\u200b\n1,秋,总部\n")
+    click("#run")
+    assert page.is_hidden("#save") and page.is_disabled("#proceed")
+    assert "200B" in text("#similar") and "总部" in text("#similar")
+    assert "私注" in text("#scope") and "单" in text("#weak")
+    click("#allowSimilar")
+    click("#allowWeak")
+    assert page.is_disabled("#proceed")
+    click("#revise")
+    assert page.is_hidden("#risk") and page.is_hidden("#save")
+    click("#run")
+    assert not page.is_checked("#allowWeak") and not page.is_checked("#allowSimilar")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    click("#allowSimilar")
+    click("#allowWeak")
+    page.select_option("#scope select","skip")
+    click("#proceed")
+    assert download("refreshed.csv")==[["位","单","留言\u200b","留言"],["1","秋","总部","提货"]]
+    for kind in ("audit","review"):
+        click("[data-tab="+kind+"]")
+        assert "私注" not in str(download(kind+".csv"))
+    click("#run")
+    assert page.is_disabled("#proceed")
+    page.fill("#edited","位,单,留言,私注\n1,无单,危险,内部")
+    assert page.is_hidden("#risk")
+    page.fill("#fresh","位,单,留言,私注\n1,无单,,")
+    click("#markerPanel summary")
+    page.fill("#markers",page.input_value("#markers")+"\n无单")
+    click("#run")
+    assert totals()==[0,0,2]
+    click("[data-tab=review]")
+    assert download("review.csv")[1][-1]=="placeholder_guard"
+    click("#defaults")
+    assert page.is_hidden("#save")
+    click("#run")
+    assert totals()==[2,0,0]
     assert not errors, errors
     assert not requests, requests
     print("Offline demo passed on desktop and mobile widths, including all downloads.")

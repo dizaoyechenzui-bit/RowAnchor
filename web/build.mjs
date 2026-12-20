@@ -21,6 +21,7 @@ const cases = JSON.stringify({
 const html = read('./index.html')
   .replace('/* STYLE */', () => read('./style.css'))
   .replace('/* ENTRY */', () => read('./app.mjs')
+    .replace("import {headerRisks, visibleName} from './safety.mjs'", () => read("./safety.mjs"))
     .replace("'rowanchor:bridge'", () => JSON.stringify(moduleURL))
     .replace('/* EXAMPLES */ null', () => cases))
 const dist = new URL('../dist/', import.meta.url)
