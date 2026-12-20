@@ -8,6 +8,7 @@ const exampleNotes = {
 }
 const $ = id => document.getElementById(id)
 const messages = new Map(Object.entries({
+  missing_note_column:'新表整列缺失，待确认恢复',
   applied: '已写入', unedited: '人工未改', no_note: '原备注为空',
   already_present: '新版已有相同内容', conflict: '备注冲突，保留新版',
   missing_id: '编号不全', missing_guard: '核对字段不全',
@@ -16,6 +17,13 @@ const messages = new Map(Object.entries({
   duplicate_baseline: '原始版编号重复', identity_changed: '核对字段不符'
 }))
 const normal = new Set(['already_present','unedited','no_note'])
+const skipped = code => code.startsWith('no_note_')
+for (const [code,label] of [...messages]) {
+  if (code.startsWith('duplicate_') || ['missing_id','missing_guard','missing_target','identity_changed'].includes(code)) {
+    messages.set('no_note_'+code,'空备注 · '+label)
+    normal.add('no_note_'+code)
+  }
+}
 const names = {csv:'refreshed.csv',review:'review.csv',audit:'audit.csv'}
 const inputs = new Map()
 let result = null
@@ -84,9 +92,11 @@ function field(key, title) {
   }
   area.oninput = () => {
     input.failure = null
+    const normalized = input.original?.includes('\r') || filename.dataset.normalized==='yes'
+    if (normalized) filename.dataset.normalized='yes'
     input.original = null
     input.revision++
-    filename.textContent=''
+    filename.textContent=normalized?'手改可能改变换行符。要保持原格式，请重新读取文件。':''
     filename.title=''
     edited()
     schedulePicker()
@@ -136,12 +146,14 @@ function field(key, title) {
       input.failure=null
       input.original=raw
       area.value=raw
+      delete filename.dataset.normalized
       filename.textContent=selected.name
       filename.title=selected.name
       input.cached=null
       schedulePicker(true)
       const next = $('advanced').checked ? '请检查手动配置。' : selectionIssue || '请确认所选列的用途。'
-      invalidate('已读取' + title + '。' + next)
+      const missingSelection=!$('advanced').checked && !$('lost').hidden
+      invalidate('已读取' + title + '。' + next,missingSelection)
     } catch {
       if (version===input.revision) {
         fileError('读取失败，需要非空的 UTF-8 CSV。'+(area.value?'旧输入仍在，已暂停核对。':''))
@@ -171,7 +183,7 @@ function policy() {
   const three = $('three').checked
   inputs.get('base').block.hidden = !three
   $('policy').textContent = three
-    ? '与手填前的原始版相比，只同步你改过的内容，包括主动清空。'
+    ? '同步与原始版相比的修改，包括主动清空。新表整列缺失时，补列后再确认是否恢复。'
     : '只补齐新表的空白备注。可粘贴 CSV，或读取本机 UTF-8 文件。'
 }
 function value(key) {
@@ -220,11 +232,18 @@ function readHeader(key) {
   return input.cached
 }
 function describeChoice(editedNames, liveNames, beforeNames) {
+  // A replacement file must never silently weaken the current contract.
+  const lost=[...roles].filter(([name,use])=>use!=='ignore' && !editedNames.includes(name))
+  $('lost').hidden=!lost.length
+  $('lostList').replaceChildren()
+  for (const [name,use] of lost) element('li',$('lostList'),uses.get(use)+' · '+shown(name))
   const spec = {keys:[],checks:[],notes:[]}
   for (const name of editedNames) {
     const use=roles.get(name)
     if (use && use!=='ignore') spec[use].push(name)
   }
+  // Include lost roles in the JSON view too. The bridge rejects missing columns.
+  for (const [name,use] of lost) spec[use].push(name)
   if ($('append').checked) spec.append_missing_notes=true
   $('config').value=JSON.stringify(spec)
   const required = ['keys','checks','notes'].filter(group=>!spec[group].length)
@@ -232,7 +251,8 @@ function describeChoice(editedNames, liveNames, beforeNames) {
     .filter(name=>!liveNames.has(name))
   const noBase = beforeNames && [...spec.keys,...spec.checks,...spec.notes].find(name=>!beforeNames.has(name))
   let message=''
-  if (noBase) message='原始版中缺少“'+noBase+'”，请检查表头或调整用途。'
+  if (lost.length) message='手填表缺少已选列 '+lost.map(([name])=>'“'+shown(name)+'”').join('、')+'，已暂停核对。'
+  else if (noBase) message='原始版中缺少“'+noBase+'”，请检查表头或调整用途。'
   else if (missing.length) {
     message='新表缺少“'+missing[0]+'”。'
     message+=spec.notes.includes(missing[0]) ? '请勾选“允许在新表末尾补上缺少的手填列”，或把这列设为忽略。' : '请确认定位列和核对列在两张表中同名。'
@@ -248,6 +268,7 @@ function updatePicker() {
   const list=$('columns')
   const offset=list.scrollTop
   list.replaceChildren()
+  $('lost').hidden=true
   $('appendOption').hidden=true
   currentHeaders=[]
   try {
@@ -328,6 +349,12 @@ $('personal').onclick=()=>{
     !confirm('要清空本页的输入并换一组表格吗？原文件不受影响。')) return
   clearExamples()
 }
+$('remap').onclick=()=>{
+  if (!confirm('清空全部列用途和补列设置？表格内容会保留，需重新选择全部用途。')) return
+  edited()
+  setLayout({keys:[],checks:[],notes:[]})
+  $('selectionHint').scrollIntoView({block:'nearest'})
+}
 $('advanced').onchange=()=>{edited();switchMode()}
 $('append').onchange=()=>{
   edited()
@@ -337,6 +364,7 @@ $('append').onchange=()=>{
 const pageSize=100
 let page=0
 const actions = {
+  missing_note_column:'新表没有这一列。原始版和手填表均有此列，请确认是否恢复手填值。',
   duplicate_source:'请检查手填表里的同号记录，或增加一列定位信息。',
   duplicate_target:'新表里有多个候选位置。请增加定位列，避免选错行。',
   duplicate_baseline:'原始版里有多个候选位置，无法判断哪一条被修改。',
@@ -394,7 +422,8 @@ function explain({i,j,k,name,code}) {
   const close=element('button',head,'关闭')
   close.onclick=()=>{box.hidden=true}
   const cleared=code==='applied' && cell(r.edited,i,name)===''
-  element('p',box,cleared?'手填表主动清空了这一格，新表仍是原值，已同步清空。':actions[code])
+  const reason = skipped(code)?'这格没有手填内容，不需要迁移。身份异常保留在完整记录中。':actions[code]
+  element('p',box,cleared?'手填表主动清空了这一格，新表仍是原值，已同步清空。':reason)
   const wrap=element('div',box)
   wrap.className='grid'
   const table=element('table',wrap)
@@ -411,7 +440,8 @@ function explain({i,j,k,name,code}) {
     }
     for (const field of fields) {
       const v=cell(data,idx,field)
-      const td=element('td',tr,shown(v))
+      const absent=data===r.fresh && r.appended.includes(field)
+      const td=element('td',tr,absent?'原文件缺列':shown(v))
       if (v!==cell(r.edited,i,field)) td.className='flagged'
     }
   }
@@ -433,6 +463,9 @@ function show(tab,filter='') {
   element('option',select,'全部判定').value=''
   if (view!=='csv') {
     if (tab==='audit') element('option',select,'无需更改').value='unchanged'
+    if (tab==='audit' && result.log.some(d=>skipped(d.code))) {
+      element('option',select,'空备注的身份异常').value='skipped'
+    }
     const counts=new Map()
     for (const {code} of result.log) {
       if (tab==='audit' || needsReview(code)) counts.set(code,(counts.get(code)||0)+1)
@@ -459,7 +492,7 @@ function render() {
   const items=csv ? r.rows.map((_,j)=>j).filter(j=>j && (!term || r.rows[j].some(contains))) :
     r.log.filter(({i,j,k,name,code})=>{
       if (view==='review' && !needsReview(code)) return false
-      if (filter && !(filter==='unchanged'?normal.has(code):filter===code)) return false
+      if (filter && !(filter==='skipped'?skipped(code):filter==='unchanged'?normal.has(code):filter===code)) return false
       if (!term) return true
       return [name,code,messages.get(code)].some(contains) ||
         [...r.layout.keys,...r.layout.checks,name].some(field=>
@@ -534,6 +567,8 @@ function reportError({line, message}) {
     ['inconsistent number of fields','这一行的列数和表头不同，请检查逗号和引号。'],
     ['NUL byte in CSV','检测到空字节，请从源文件重新导出 CSV UTF-8。'],
     ['settings must be an object','请用大括号包住 JSON 配置。'],
+    ['restore_missing_notes requires baseline and append_missing_notes','恢复缺列需要原始版并开启补列。'],
+    ['restore_missing_notes must be a boolean','恢复设置只能填 true 或 false。'],
     ['append_missing_notes must be a boolean','补列设置只能填 true 或 false。'],
     ['settings must be arrays of column names','每项用途都应为列名数组。'],
     ['expected keys, checks, notes and optional append_missing_notes','请填写 keys、checks、notes，可选 append_missing_notes。'],
@@ -550,7 +585,30 @@ function reportError({line, message}) {
     .replace(/^missing column: /,'缺少列 ')
   return label + (line ? '第 ' + line + ' 行' : '') + ' · ' + detail
 }
-function run(scroll = false) {
+function summaries(restoring,manualRestore) {
+  const r=result
+  const count=r.log.filter(d=>skipped(d.code)).length
+  $('quality').hidden=count===0
+  $('qualityText').textContent=count+' 格空备注有身份异常，已归入无需更改，完整记录中保留原因。'
+  $('recovery').hidden=!r.base || !r.appended.length
+  $('restore').hidden=true
+  if ($('recovery').hidden) return
+  const extra=r.log.filter(d=>r.appended.includes(d.name) && cell(r.edited,d.i,d.name)!=='')
+  const ready=extra.filter(d=>d.code==='missing_note_column').length
+  const filled=extra.filter(d=>d.code==='applied').length
+  const blocked=extra.length-ready-filled
+  $('absentTitle').textContent='新表整列缺失 · '+r.appended.map(shown).join('、')
+  $('absentDetail').textContent=(restoring || manualRestore
+    ? '已恢复 '+filled+' 格。'
+    : '补列后暂时留空。'+ready+' 格可从手填表恢复，含原始版中未改的内容。')+
+    (blocked?'另有 '+blocked+' 格身份未通过，仍需核对。':'')+'已有列仍按三表规则处理。'
+  $('restore').hidden=manualRestore || !(ready || filled)
+  $('restore').textContent=restoring?'撤销本次恢复':'恢复这 '+ready+' 格手填内容'
+  $('restore').onclick=()=>{ run(false,!restoring); $('recovery').scrollIntoView({block:'nearest'}) }
+}
+$('qualityView').onclick=()=>show('audit','skipped')
+
+function run(scroll = false, restoring = false) {
   invalidate('')
   for (const [key,input] of inputs) {
     if (input.failure && (key!=='base' || $('three').checked)) {
@@ -570,7 +628,14 @@ function run(scroll = false) {
   }
   $('guide').hidden = true
   try {
-    const config = $('config').value.replace(/^\uFEFF/,'')
+    let config = $('config').value.replace(/^\uFEFF/,'')
+    if (restoring) {
+      // Only after the unmodified JSON was accepted by MoonBit. Keep recovery
+      // scoped to this preview; changing an input returns to conservative mode.
+      const choices=JSON.parse(config)
+      choices.restore_missing_notes=true
+      config=JSON.stringify(choices)
+    }
     const report = JSON.parse(inspect_tables(config,value('edited'),value('fresh'),$('three').checked,value('base')))
     if (report.error) {
       $('settings').open = true
@@ -578,6 +643,7 @@ function run(scroll = false) {
     } else {
       result = report
       prepareRows()
+      summaries(restoring,!restoring && JSON.parse(config).restore_missing_notes===true)
       for (const [key,n] of Object.entries(report.totals)) $(key).textContent = String(n)
       show('csv')
     }
@@ -597,6 +663,7 @@ function load(name, scroll = false) {
     input.failure=null
     input.original = example[key]
     input.area.value = example[key]
+    delete input.filename.dataset.normalized
     input.filename.textContent=''
     input.filename.title=''
     input.cached=null

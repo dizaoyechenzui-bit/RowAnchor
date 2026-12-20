@@ -162,3 +162,13 @@ td button:hover {text-decoration-style:solid}
   .stats span {font-size:12px}
   #evidence {padding:10px}
 }
+
+.notice {background:#eff5f4; color:#385651; margin:12px 0; border-radius:8px;
+  padding:12px 14px; font-size:14px; overflow-wrap:anywhere}
+.notice.caution {background:#fff6e5; color:#77410d; border-left:3px solid #bd6917}
+.notice ul {margin:6px 0; padding-left:20px}
+.notice p {margin-top:4px; line-height:1.6}
+.notice button {background:white; color:var(--accent); border:1px solid #b6cbc4;
+  margin-top:9px; font-size:13px; padding:6px 10px}
+.notice button:hover {background:var(--accent); color:#fff}
+#qualityView {padding:0 4px; text-decoration:underline; border:none; margin:0 0 0 5px; background:none; color:var(--accent)}

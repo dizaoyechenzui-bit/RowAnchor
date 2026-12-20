@@ -51,6 +51,12 @@
             <input type="checkbox" id="append">
             允许在新表末尾补上缺少的手填列
           </label>
+          <div class="notice caution" id="lost" hidden>
+            <strong>已选的列从手填表消失了</strong>
+            <ul id="lostList"></ul>
+            <p>请换回含这些列的文件，或清空用途后重新选择。原有匹配条件不会自动减少。</p>
+            <button id="remap">清空用途，重新选列</button>
+          </div>
           <p class="hint" id="selectionHint" aria-live="polite"></p>
         </div>
         <label class="option muted">
@@ -58,7 +64,7 @@
           手动配置 JSON（高级）
         </label>
         <div id="rawConfig" hidden>
-          <p class="hint">keys 为定位列，checks 为核对列，notes 为带回列。要补上缺少的手填列，可添加 <code>"append_missing_notes": true</code>。关闭高级模式会恢复下拉菜单的选择。</p>
+          <p class="hint">keys 为定位列，checks 为核对列，notes 为带回列。要补上缺少的手填列，可添加 <code>"append_missing_notes": true</code>。三表模式若同时设置 <code>"restore_missing_notes": true</code>，每次运行都会恢复符合条件的缺列内容。关闭高级模式会恢复下拉菜单的选择。</p>
           <label for="config">JSON 配置</label>
           <textarea id="config" rows="4" autocomplete="off" spellcheck="false"></textarea>
         </div>
@@ -87,6 +93,15 @@
           <button data-jump="applied"><span>已写入 ↗</span><b id="applied"></b></button>
           <button data-jump="unchanged"><span>无需更改 ↗</span><b id="unchanged"></b></button>
           <button data-jump="review"><span>待核对 ↗</span><b id="review"></b></button>
+        </div>
+        <div id="recovery" class="notice caution" hidden>
+          <strong id="absentTitle"></strong>
+          <p id="absentDetail"></p>
+          <button id="restore" hidden></button>
+        </div>
+        <div id="quality" class="notice" hidden>
+          <span id="qualityText"></span>
+          <button id="qualityView">查看原因</button>
         </div>
         <div class="tabs" role="group" aria-label="选择预览文件">
           <button data-tab="csv" aria-pressed="true">合并结果</button>

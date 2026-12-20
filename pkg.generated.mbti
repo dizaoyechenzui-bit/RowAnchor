@@ -15,9 +15,9 @@ pub fn encode_csv(Array[Array[String]]) -> String
 
 pub fn rebase(Array[Entry], Array[Entry], Array[Entry]) -> Plan
 
-pub fn refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool) -> Result[Report, Problem]
+pub fn refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool, restore_missing_notes? : Bool) -> Result[Report, Problem]
 
-pub fn trace_refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool) -> Result[Trace, Problem]
+pub fn trace_refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool, restore_missing_notes? : Bool) -> Result[Trace, Problem]
 
 // Errors
 
@@ -80,6 +80,8 @@ pub(all) enum Status {
   Applied
   AlreadyPresent
   NoNote
+  EmptySkipped(Status)
+  MissingNoteColumn
   MissingId
   DuplicateSource
   DuplicateTarget
@@ -102,6 +104,7 @@ pub(all) struct Totals {
 }
 
 pub(all) struct Trace {
+  appended : Array[String]
   edited : Array[Record]
   fresh : Array[Record]
   baseline : Array[Record]?

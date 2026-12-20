@@ -14,6 +14,8 @@ pub(all) enum Status {
   Applied
   AlreadyPresent
   NoNote
+  EmptySkipped(Status)
+  MissingNoteColumn
   MissingId
   DuplicateSource
   DuplicateTarget
@@ -123,8 +125,14 @@ fn resolve_cell(
   note : String,
   live : (Int32) -> String,
   before : (Int32) -> String,
+  two_way~ : Bool,
 ) -> Status {
   if link.blocked is Some(reason) {
+    // Only a two-way empty annotation is provably non-actionable.
+    // Keep the identity diagnostic for the full audit trail.
+    if two_way && note == "" {
+      return EmptySkipped(reason)
+    }
     return reason
   }
   guard link.target is Some(j) else { return MissingTarget }
@@ -163,9 +171,13 @@ fn project(
   let decisions : Array[Decision] = []
   for i, entry in previous {
     let link = align(src, dst, old, i)
-    let status = resolve_cell(link, entry.note, j => fresh[j].note, k => {
-      baseline.unwrap()[k].note
-    })
+    let status = resolve_cell(
+      link,
+      entry.note,
+      j => fresh[j].note,
+      k => baseline.unwrap()[k].note,
+      two_way=baseline is None,
+    )
     if status == Applied && link.target is Some(j) {
       rows[j] = { ..fresh[j], note: entry.note, }
     }

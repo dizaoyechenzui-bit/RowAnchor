@@ -228,6 +228,83 @@ def check(browser, folder):
     click("[data-tab=audit]")
     assert len(download("audit.csv"))==9
     assert old.read_bytes().startswith(b"\xef\xbb\xbf") and b"007" in new.read_bytes()
+    # Replacing the edited file must not silently shrink a composite key or guard.
+    for roles in [("keys","keys","checks","notes"),("checks","keys","checks","notes")]:
+        click("#personal")
+        select("门店,票号,日期,备注\n南店,007,12月,南店留货".encode())
+        page.fill("#fresh","门店,票号,日期,备注\n北店,007,12月,")
+        click("#run")
+        set_roles(*roles)
+        click("#run")
+        assert totals()==[0,0,1]
+        select("票号,日期,备注\n007,12月,南店留货".encode())
+        click("#run")
+        assert page.is_hidden("#save") and "门店" in text("#lostList")
+        click("#advanced")
+        click("#run")
+        assert page.is_hidden("#save") and "门店" in text("#message")
+        click("#advanced")
+        page.fill("#edited","票号,备注,门店,日期\n007,南店留货,南店,12月")
+        click("#run")
+        assert totals()==[0,0,1]
+        page.fill("#edited","票号,备注,日期\n007,南店留货,12月")
+        click("#run")
+        assert page.is_hidden("#save")
+        click("#remap")
+        assert all(v=="ignore" for v in page.locator("#columns select").evaluate_all("xs=>xs.map(x=>x.value)"))
+        click("#run")
+        assert page.is_hidden("#save")
+    click("#personal")
+    # Simulate replacing the full contents via paste, then ensure the prior role
+    # cannot revive after an explicit reset and a later file import.
+    select("编号,批次,备注,负责人\n1,B,复数,高".encode())
+    page.fill("#fresh","编号,批次,备注,负责人\n1,B,,")
+    click("#run")
+    set_roles("keys","checks","notes","notes")
+    click("#run")
+    page.locator("#edited").evaluate("""(el, csv) => {
+        el.select()
+        el.setRangeText(csv)
+        el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste',data:csv}))
+    }""","编号,批次,负责人\n1,B,高")
+    click("#run")
+    assert page.is_hidden("#save") and "备注" in text("#lostList")
+    click("#remap")
+    select("编号,批次,备注,负责人\n1,B,复数,高".encode())
+    click("#run")
+    assert page.is_hidden("#save")
+    click("#personal")
+    header="编号,批次,备注,负责人\n"
+    click("#three")
+    page.fill("#base",header+"001,A,冷藏,周\n002,B,原文,胡")
+    page.fill("#edited",header+"001,A,冷藏,张\n002,B,新文,胡")
+    page.fill("#fresh","编号,批次,负责人\n001,A,林\n002,C,胡")
+    click("#run")
+    set_roles("keys","checks","notes","notes")
+    click("#append")
+    click("#run")
+    assert "1 格可" in text("#recovery") and totals()==[0,0,4]
+    click("#restore")
+    assert totals()==[1,0,3]
+    assert download("refreshed.csv")[1:]==[["001","A","林","冷藏"],["002","C","胡",""]]
+    click("#restore")
+    assert totals()==[0,0,4]
+    click("#restore")
+    page.fill("#fresh","编号,批次,负责人\n001,A,林")
+    click("#run")
+    assert totals()==[0,0,4]
+    click("#personal")
+    page.fill("#edited",title+"".join(f"{i},X,\n" for i in range(120))+"999,Y,返工")
+    page.fill("#fresh",title+"999,Y,")
+    click("#run")
+    set_roles("keys","checks","notes")
+    click("#run")
+    assert totals()==[1,120,0] and "120" in text("#quality")
+    click("#qualityView")
+    assert "空备注" in text("#preview")
+    assert len(download("audit.csv"))==122
+    click("[data-tab=review]")
+    assert len(download("review.csv"))==1
     assert not errors, errors
     assert not requests, requests
     print("Offline demo passed on desktop and mobile widths, including all downloads.")

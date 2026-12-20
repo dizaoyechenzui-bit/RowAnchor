@@ -27,6 +27,12 @@ fn execute(
     Some(True) => true
     _ => return error_json(0, "append_missing_notes must be a boolean")
   }
+  let restore_missing_notes = match options.get("restore_missing_notes") {
+    None | Some(False) => false
+    Some(True) => true
+    _ => return error_json(0, "restore_missing_notes must be a boolean")
+  }
+  options.remove("restore_missing_notes")
   options.remove("append_missing_notes")
   let fields : Map[String, Array[String]] = @json.from_json(raw) catch {
     _ => return error_json(0, "settings must be arrays of column names")
@@ -45,6 +51,7 @@ fn execute(
       layout,
       baseline?,
       append_missing_notes~,
+      restore_missing_notes~,
     ) {
     Err(e) => error_json(e.line, e.message)
     Ok(trace) => {
@@ -56,6 +63,7 @@ fn execute(
         "totals": @json.to_json(report.totals()),
       }
       if detail && out is Object(payload) {
+        payload["appended"] = @json.to_json(trace.appended)
         payload["edited"] = @json.to_json(trace.edited)
         payload["fresh"] = @json.to_json(trace.fresh)
         payload["base"] = trace.baseline.map_or(null, b => @json.to_json(b))

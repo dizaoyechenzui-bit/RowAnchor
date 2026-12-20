@@ -6,6 +6,8 @@ pub fn Status::code(self : Status) -> String {
     AlreadyPresent => "already_present"
     Unedited => "unedited"
     NoNote => "no_note"
+    EmptySkipped(reason) => "no_note_" + reason.code()
+    MissingNoteColumn => "missing_note_column"
     Conflict => "conflict"
     MissingId => "missing_id"
     MissingGuard => "missing_guard"
@@ -21,7 +23,7 @@ pub fn Status::code(self : Status) -> String {
 ///|
 pub fn Status::needs_review(self : Status) -> Bool {
   match self {
-    Applied | AlreadyPresent | Unedited | NoNote => false
+    Applied | AlreadyPresent | Unedited | NoNote | EmptySkipped(_) => false
     _ => true
   }
 }

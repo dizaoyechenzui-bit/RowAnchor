@@ -10,7 +10,9 @@
 
 点「视频审片」，看看镜头 S01 和 S02。S01 从第一行挪到了第二行，原来的修改意见跟了过去。S02 换了素材版本，旧意见留在「待核对」里。点击 S02 的橙色「待核对」，核实素材版本从 B13-v1 变成了 B13-v2。点「用自己的表格」就能换上自己的 CSV，文件留在本机。
 
-[评审复跑指南](VERIFY.md) · [本轮实现与边界](VERIFY.md#本轮变化)
+[评审复跑指南](VERIFY.md) · [Excel 对照实验与独立造题](benchmark/README.md) · [自动测试](https://github.com/dizaoyechenzui-bit/RowAnchor/actions/workflows/verify.yml)
+
+**同号换人时，为什么不能只按编号查？** 在一份刻意含重号和换号的 1,050 行合成表里，只按编号精确查找误写了 300 格。Excel 加入身份和双表唯一性检查后与 RowAnchor 一样，均为 0 格误写。RowAnchor 同时生成可追溯到原文件行号的复核清单。数据、公式和判分程序可在本地重跑。
 
 ![视频审片示例，S01 的意见随镜头移到第二行，S02 换版后意见留空](demo/video-review.png)
 
@@ -46,6 +48,8 @@ npm run demo
 1. 点「用自己的表格」。将有手填内容的旧表放进「手填表」，将系统重新导出的表放进「新表」。可选取文件、拖放或粘贴带表头的 CSV 文本。Excel 工作簿请先另存为 CSV UTF-8。
 2. 在「列名设置」中用下拉菜单选择用途。例如用「镜头号」定位记录，用「素材版本」核对身份，将「修改意见」和「复核人」设为带回内容。每种用途至少选一列，其余列保持忽略。新表缺少手填列时，可勾选允许补列。
 3. 点「核对备注」，查看「待核对」清单。切回「合并结果」下载更新后的表格。「完整记录」可查看所有判定。每页显示 100 条。可按编号、内容或原因查找，筛选只影响预览，下载包含当前标签的全部记录。点击绿色、橙色单元格或判定文字，可查看对应原文和行号。
+
+替换手填表时，如果已经选过的列消失，页面会暂停核对并列出缺失列。换回完整文件，或点击「清空用途，重新选列」后重新指定。仅调整列顺序不需要重选。
 
 默认只填新表的空白单元格。若要同步有意清空的备注，可勾选「对比原始版本」并提供手填前的原始表。只有高级设置需要编辑 JSON。浏览器文本框可能统一换行符，需要保留原换行时请读取文件并避免手改。
 
@@ -88,7 +92,9 @@ node rowanchor.mjs --layout examples/cuts/layout.json --edited examples/cuts/edi
 
 `keys` 指定业务键，`checks` 指定独立、稳定的身份依据，`notes` 指定要迁移的列。三组都必须非空，列名不能重复。组合字段按长度分隔，保留前导零、空格、大小写。若业务键和核对字段都能被复用，程序无法识别换人，请先改选可靠字段。
 
-默认各表都要具备配置的列。新导出缺备注列时，可在配置中增加 `"append_missing_notes": true`，只在新表末尾按配置顺序补缺列，并将新增单元格视为空。键、核对字段和其他输入表仍严格验证。
+默认各表都要具备配置的列。新导出缺备注列时，可在配置中增加 `"append_missing_notes": true`，只在新表末尾按配置顺序补缺列。两表模式可直接填入安全匹配的值。键、核对字段和其他输入表仍严格验证。
+
+**三表模式下缺整列**。补列后默认保留空格并把可恢复的非空内容列入待核对。可在网页确认恢复，或撤销这次预览。重新核对或更换输入后需再次确认。高级配置和 CLI 同时指定 `"append_missing_notes": true` 与 `"restore_missing_notes": true` 时，每次都恢复缺列中的非空手填值，包含相对原始版未改的内容。三份身份仍须一致，已有列仍按下表处理。恢复不能用于两表模式。
 
 | 输入 | 写入条件 |
 | --- | --- |
@@ -101,6 +107,8 @@ node rowanchor.mjs --layout examples/cuts/layout.json --edited examples/cuts/edi
 | --- | --- |
 | `applied` | 已写入或主动清空 |
 | `already_present` / `unedited` / `no_note` | 内容已相同、手填值未改、两表模式没有备注 |
+| `no_note_<原因>` | 两表模式中空备注伴随身份异常，计入无需更改。保留完整记录和原因，不占复核清单 |
+| `missing_note_column` | 三表模式新表整列缺失，待确认恢复非空内容 |
 | `missing_id` / `missing_guard` | 业务键或核对字段不完整 |
 | `duplicate_source` / `duplicate_target` / `duplicate_baseline` | 相应表中编号不唯一 |
 | `missing_target` / `missing_baseline` | 新表或原始版找不到记录 |
@@ -122,7 +130,7 @@ moon test --target wasm
 
 `npm test` 运行 Wasm GC 和 JavaScript 目标测试、命令行集成测试、700 轮随机输入对照与重放、64 种三方修改组合。可选的[浏览器测试](test/browser.py)需要 Python Playwright 和 Chromium。构建网页后执行 `python test/browser.py`，也可用环境变量 `BROWSER_CHANNEL=msedge` 选择已安装的 Edge。
 
-运行 npm run verify 可从源码重建并逐字节比对离线页。请使用相同版本工具链。发布版本由 `npm run snapshot` 生成。它从 `MOON_HOME`（默认 `~/.moon`）读取本次构建使用的 MoonBit 核心库许可和声明，内嵌至 `demo/RowAnchor.html`。使用 `python test/browser.py --snapshot` 可直接验证仓库内的离线文件。
+运行 `npm run verify` 可从源码重建并逐字节比对离线页。请使用相同版本工具链。发布版本由 `npm run snapshot` 生成。它从 `MOON_HOME`（默认 `~/.moon`）读取本次构建使用的 MoonBit 核心库许可和声明，内嵌至 `demo/RowAnchor.html`。使用 `python test/browser.py --snapshot` 可直接验证仓库内的离线文件。
 
 ## 来源与许可
 

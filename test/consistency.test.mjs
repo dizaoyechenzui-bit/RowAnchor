@@ -12,6 +12,7 @@ function reference(notes, live, base) {
   const totals = {applied:0,unchanged:0,review:0}
   for (const [key, check, text] of notes) {
     const rows = table => table.filter(([id]) => id === key)
+    if (!base && text === "") { totals.unchanged++; continue }
     const targets = rows(live)
     const prior = base ? rows(base) : []
     if (!key.trim() || !check.trim() || rows(notes).length !== 1 ||

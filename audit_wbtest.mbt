@@ -44,3 +44,23 @@ test "all blocked assignments are visible, each under its own code" {
     assert_false(benign.needs_review())
   }
 }
+
+///|
+test "empty skips retain reasons but never mask deletion requests or duplicates" {
+  let layout : Layout = { keys: ["i"], checks: ["v"], notes: ["n"], }
+  let edited = "i,v,n\n1,X,\n2,Y,\n2,Y,ok\n3,A, "
+  let live = "i,v,n\n2,Y,"
+  guard refresh(edited, live, layout) is Ok(r) else { fail("refresh") }
+  assert_eq(r.totals(), { applied: 0, unchanged: 2, review: 2, })
+  assert_true(r.audit_csv(review_only=false).contains("no_note_missing_target"))
+  assert_true(
+    r.audit_csv(review_only=false).contains("no_note_duplicate_source"),
+  )
+  assert_false(r.audit_csv().contains("no_note_"))
+  assert_eq(r.changes[2].status, DuplicateSource)
+  assert_eq(r.changes[3].status, MissingTarget)
+  guard refresh(edited, live, layout, baseline=edited) is Ok(t) else {
+    fail("rebase")
+  }
+  assert_eq(t.totals().review, 4)
+}

@@ -24,6 +24,7 @@ pub(all) struct Report {
 
 ///|
 priv struct Sheet {
+  original_width : Int32
   records : Array[Record]
   columns : Map[String, Int32]
   ids : Array[String]
@@ -111,13 +112,14 @@ fn sheet(
     ids.push(tuple(rec.fields, keys))
     witnesses.push(tuple(rec.fields, checks))
   }
-  Ok({ records, columns, ids, witnesses, })
+  Ok({ records, columns, ids, witnesses, original_width, })
 }
 
 ///|
 /// Local diagnostic data. Contains private values and must not be used
 /// in place of the redacted audit export. Indices include the header at 0.
 pub(all) struct Trace {
+  appended : Array[String]
   edited : Array[Record]
   fresh : Array[Record]
   baseline : Array[Record]?
@@ -137,10 +139,16 @@ pub fn refresh(
   layout : Layout,
   baseline? : String,
   append_missing_notes~ : Bool = false,
+  restore_missing_notes~ : Bool = false,
 ) -> Result[Report, Problem] {
-  trace_refresh(edited, fresh, layout, baseline?, append_missing_notes~).map(trace => {
-    trace.report
-  })
+  trace_refresh(
+    edited,
+    fresh,
+    layout,
+    baseline?,
+    append_missing_notes~,
+    restore_missing_notes~,
+  ).map(trace => trace.report)
 }
 
 ///|
@@ -151,7 +159,14 @@ pub fn trace_refresh(
   layout : Layout,
   baseline? : String,
   append_missing_notes~ : Bool = false,
+  restore_missing_notes~ : Bool = false,
 ) -> Result[Trace, Problem] {
+  if restore_missing_notes && (!append_missing_notes || baseline is None) {
+    return Err({
+      line: 0,
+      message: "restore_missing_notes requires baseline and append_missing_notes",
+    })
+  }
   let src = match sheet(edited, layout, "edited") {
     Ok(value) => value
     Err(e) => return Err(e)
@@ -177,16 +192,37 @@ pub fn trace_refresh(
   let right = index(dst)
   let old = original.map(index)
   let links = src.ids.mapi((i, _) => align(left, right, old, i))
+  let appended = []
   for name in layout.notes {
     let a = src.columns[name]
     let b = dst.columns[name]
+    let absent = b >= dst.original_width
+    if absent {
+      appended.push(name)
+    }
     let c = original.map_or(0, base => base.columns[name])
     for i, link in links {
       let record = src.records[i + 1]
       let note = record.fields[a]
-      let status = resolve_cell(link, note, j => dst.records[j + 1].fields[b], k => {
-        original.unwrap().records[k + 1].fields[c]
-      })
+      // A missing export column gives no evidence of a concurrent deletion.
+      // Recovery applies only to synthesized cells after all three identities pass.
+      let status = if absent && original is Some(_) && link.blocked is None {
+        if note == "" {
+          NoNote
+        } else if restore_missing_notes {
+          Applied
+        } else {
+          MissingNoteColumn
+        }
+      } else {
+        resolve_cell(
+          link,
+          note,
+          j => dst.records[j + 1].fields[b],
+          k => original.unwrap().records[k + 1].fields[c],
+          two_way=original is None,
+        )
+      }
       if status == Applied && link.target is Some(j) {
         output[j + 1][b] = note
       }
@@ -199,6 +235,7 @@ pub fn trace_refresh(
     }
   }
   Ok({
+    appended,
     edited: src.records,
     fresh: dst.records,
     baseline: original.map(b => b.records),

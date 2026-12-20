@@ -70,8 +70,7 @@ test "never infer a key, guard or previous note or repair a ragged row" {
     )
     is Err(_),
   )
-  // An omitted live column counts as empty. A conflicting change against
-  // a non-empty baseline still cannot be restored automatically.
+  // Recovery of absent columns needs explicit consent, even for new notes.
   let base = "site,slot,ticket,note,owner\nA,01,T1,late,"
   guard refresh(
       edited,
@@ -83,5 +82,62 @@ test "never infer a key, guard or previous note or repair a ragged row" {
     is Ok(r) else {
     fail("baseline")
   }
-  assert_eq(r.changes.map(c => c.status), [Conflict, Applied])
+  assert_eq(r.changes.map(c => c.status), [MissingNoteColumn, MissingNoteColumn])
+}
+
+///|
+test "recover only synthesized columns with valid three-way identity" {
+  let head = "site,slot,ticket,note,owner\n"
+  let base = head + "A,01,T,cold,Bob\nA,02,X,old,Bob\nA,03,Z,clear,Bob"
+  let edited = head + "A,01,T,cold,Rae\nA,02,X,new,Bob\nA,03,Z,,Bob"
+  let live = "site,slot,ticket,owner\nA,01,T,Kim\nA,02,Y,Bob\nA,03,Z,Bob"
+  let spec = sample_layout()
+  guard refresh(edited, live, spec, baseline=base, append_missing_notes=true)
+    is Ok(a) else {
+    fail("preview")
+  }
+  assert_eq(a.changes[0].status, MissingNoteColumn)
+  assert_true(a.changes[0].status.needs_review())
+  guard refresh(
+      edited,
+      live,
+      spec,
+      baseline=base,
+      append_missing_notes=true,
+      restore_missing_notes=true,
+    )
+    is Ok(b) else {
+    fail("restore")
+  }
+  assert_eq(
+    b.csv,
+    encode_csv([
+      ["site", "slot", "ticket", "owner", "note"],
+      ["A", "01", "T", "Kim", "cold"],
+      ["A", "02", "Y", "Bob", ""],
+      ["A", "03", "Z", "Bob", ""],
+    ]),
+  )
+  assert_eq(b.changes.map(c => c.status), [
+    Applied,
+    IdentityChanged,
+    NoNote,
+    Conflict,
+    IdentityChanged,
+    Unedited,
+  ])
+  assert_true(
+    refresh(
+      edited,
+      live,
+      spec,
+      restore_missing_notes=true,
+      append_missing_notes=true,
+    )
+    is Err(_),
+  )
+  assert_true(
+    refresh(edited, live, spec, baseline=base, restore_missing_notes=true)
+    is Err(_),
+  )
 }
