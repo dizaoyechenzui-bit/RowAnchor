@@ -1,0 +1,42 @@
+name: RowAnchor checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Install stable MoonBit
+        run: |
+          curl -fsSL --retry 3 https://cli.moonbitlang.com/install/unix.sh -o "$RUNNER_TEMP/moon-install.sh"
+          bash "$RUNNER_TEMP/moon-install.sh"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Test library, CLI and formula model
+        run: |
+          moon version --all
+          npm test
+          moon test --target wasm
+          python benchmark/compare.py
+          npm run demo
+      - name: Check both the published and rebuilt pages offline
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python test/browser.py --snapshot
+          python test/browser.py
+          python benchmark/scenarios.py "$RUNNER_TEMP/sessions.json" 63170
+          python benchmark/sessions.py "$RUNNER_TEMP/sessions.json" "$RUNNER_TEMP/results.json" demo/RowAnchor.html
