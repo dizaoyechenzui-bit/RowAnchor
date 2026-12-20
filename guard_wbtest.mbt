@@ -61,8 +61,36 @@ test "guard concentration uses complete tuples and excludes missing rows" {
     distinct: 3,
     peak: 4,
     weak: false,
+    risky_groups: 0,
   })
   let five = "i,b,t,n\n1,x,A,x\n2,x,A,y\n3,x,A,z\n4,x,A,k\n5,x,B,t"
   guard trace_refresh(five, five, spec) is Ok(u) else { fail("valid") }
   assert_true(u.profiles["edited"].weak)
+}
+
+///|
+test "risk follows actual writes and recovery even with one active note" {
+  let spec : Layout = { keys: ["k"], checks: ["g"], notes: ["n"], }
+  let head = "k,g,n\n1,A,\n2,A,\n3,A,\n4,A,\n5,A,\n"
+  let dst = head + "6,B,"
+  guard trace_refresh(head + "6,B,ok", dst, spec) is Ok(a) else {
+    fail("valid")
+  }
+  assert_eq(a.profiles["edited"].risky_groups, 0)
+  guard trace_refresh(dst + "\n7,A,ok", dst + "\n7,A,", spec) is Ok(b) else {
+    fail("valid")
+  }
+  assert_eq(b.profiles["fresh"].risky_groups, 1)
+  let src = dst + "\n7,A,ok"
+  guard trace_refresh(
+      src,
+      "k,g\n7,A",
+      spec,
+      baseline=src,
+      append_missing_notes=true,
+    )
+    is Ok(c) else {
+    fail("valid")
+  }
+  assert_eq(c.profiles["base"].risky_groups, 1)
 }

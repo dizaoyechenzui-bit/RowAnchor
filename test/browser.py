@@ -185,6 +185,9 @@ def check(browser, folder):
     assert "无待核对项" in text("#preview")
     page.fill("#fresh", title + "".join(f"{i},ok,\n" for i in range(1, 115)))
     click("#run")
+    assert page.is_visible("#weak") and page.is_hidden("#save")
+    click("#allowWeak")
+    click("#proceed")
     assert page.locator("#preview tbody tr").count() == 100
     assert "100" in text("#caption") and len(download("refreshed.csv")) == 115
     click("#next")
@@ -349,6 +352,82 @@ def check(browser, folder):
     assert page.is_hidden("#save")
     click("#run")
     assert totals()==[2,0,0]
+    # A remap is not permission to discard a user's glossary.
+    page.fill("#markers",page.input_value("#markers")+"\n无单")
+    page.fill("#edited","位,单,交接\n1,无单,危险")
+    page.fill("#fresh","位,单,交接\n1,无单,")
+    click("#run")
+    click("#remap")
+    set_roles("keys","checks","notes")
+    click("#run")
+    assert totals()==[0,0,1]
+    assert download("refreshed.csv")[1][-1]==""
+
+    # Edit one field in a document with mixed line endings.
+    click("#personal")
+    click("#three")
+    raw='位,签,留言\r\n01,U,"开\r\n灯"\r\n02,V,"关\r门"\n03,W,'
+    for n,s in enumerate([raw,raw,raw.replace("关\r门","已锁")]):
+        page.locator("input[type=file]").nth(n).set_input_files(
+          dict(name="mixed.csv",mimeType="text/csv",buffer=s.encode()))
+        page.wait_for_function("() => !document.getElementById('run').disabled")
+    set_roles("keys","checks","notes")
+    page.focus("#edited")
+    page.keyboard.press("Control+End")
+    page.keyboard.insert_text("登记")
+    click("#run")
+    assert totals()==[1,2,0]
+    assert download("refreshed.csv")[1:]==[["01","U","开\r\n灯"],["02","V","已锁"],["03","W","登记"]]
+
+    click("#personal")
+    long="检修调度中心工单后续处理记录"
+    page.fill("#edited",f"位置,单据,{long}内,{long}外\nA,e\u0301,工时,地址")
+    page.fill("#fresh",f"位置,单据,{long}内,{long}外\nA,é,,")
+    click("#run")
+    set_roles("keys","checks","notes","ignore")
+    assert page.locator("#columns b").evaluate_all("xs=>xs.every(x=>x.scrollWidth<=x.clientWidth+1)")
+    click("#run")
+    click("[data-tab=review]")
+    click("#preview td button")
+    assert all(s in text("#evidence") for s in ("U+0301","U+00E9","第 1 个字符"))
+
+    # Exercise both measurement rounds through downloads and real file input.
+    page.set_viewport_size({"width":1280,"height":900})
+    click("#tryTrial")
+    page.select_option("#order","1")
+    def trial_download(selector):
+        with page.expect_download() as pending:
+            selector.click()
+        return pending.value.path().read_bytes()
+    for i,reason in enumerate(("conflict","reused")):
+        click("#startTrial")
+        files=[trial_download(page.locator("#trialFiles button").nth(j)) for j in range(3)]
+        if not i:
+            click("#personal")
+            click("#three")
+            for j,data in enumerate(files):
+                page.locator("input[type=file]").nth(j).set_input_files(
+                    dict(name="trial.csv",mimeType="text/csv",buffer=data))
+                page.wait_for_function("() => !document.getElementById('run').disabled")
+            set_roles("keys","checks","notes")
+            click("#run")
+            answer=trial_download(page.locator("#save"))
+        else:
+            assert page.is_hidden("#receipt")
+            answer=files[2]  # Unmodified target misses the three edits.
+        page.select_option("#cause",reason)
+        page.set_input_files("#answerFile",dict(name="anon.csv",mimeType="text/csv",buffer=answer))
+        click("#finishTrial")
+    receipt=list(csv.reader(io.StringIO(trial_download(page.locator("#receipt")).decode())))
+    assert receipt[1][5:]==["pass","0","0","true"]
+    assert receipt[2][5:]==["incomplete","0","3","true"]
+    assert all(word not in str(receipt) for word in ("anon.csv","按铃","转寄"))
+    click("#again")
+    click("#startTrial")
+    click("#abandon")
+    click("#startTrial")
+    click("#abandon")
+    assert text("#trialResults").count("未完成")==2
     assert not errors, errors
     assert not requests, requests
     print("Offline demo passed on desktop and mobile widths, including all downloads.")

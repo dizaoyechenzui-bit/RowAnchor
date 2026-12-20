@@ -200,13 +200,7 @@ pub fn trace_refresh(
   let left = index(src)
   let right = index(dst)
   let old = original.map(index)
-  let profiles : Map[String, GuardProfile] = {
-    "edited": profile(left),
-    "fresh": profile(right),
-  }
-  if old is Some(o) {
-    profiles["base"] = profile(o)
-  }
+  let proposed : Map[String, Bool] = Map([])
   let links = src.ids.mapi((i, _) => align(left, right, old, i))
   let appended = []
   for name in layout.notes {
@@ -239,6 +233,9 @@ pub fn trace_refresh(
           two_way=original is None,
         )
       }
+      if status == Applied || status == MissingNoteColumn {
+        proposed[left.witnesses[i]] = true
+      }
       if status == Applied && link.target is Some(j) {
         output[j + 1][b] = note
       }
@@ -249,6 +246,13 @@ pub fn trace_refresh(
         status,
       })
     }
+  }
+  let profiles : Map[String, GuardProfile] = {
+    "edited": profile(left, proposed),
+    "fresh": profile(right, proposed),
+  }
+  if old is Some(o) {
+    profiles["base"] = profile(o, proposed)
   }
   Ok({
     profiles,

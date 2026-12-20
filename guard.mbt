@@ -42,10 +42,11 @@ pub(all) struct GuardProfile {
   distinct : Int32
   peak : Int32
   weak : Bool
+  risky_groups : Int32
 }
 
 ///|
-fn profile(index : Index) -> GuardProfile {
+fn profile(index : Index, proposed : Map[String, Bool]) -> GuardProfile {
   let freq : Map[String, Int32] = Map([])
   let mut peak = 0
   let mut blank = 0
@@ -67,5 +68,15 @@ fn profile(index : Index) -> GuardProfile {
   let valid = total - blank - placeholders
   let distinct = freq.length()
   let weak = valid >= 5 && (peak * 5 >= valid * 4 || distinct * 5 <= valid)
-  { total, blank, placeholders, distinct, peak, weak, }
+  // Count only repeated check tuples involved in proposed or recoverable
+  // writes. An unrelated cluster of empty rows must not hold up a unique one.
+  let mut risky_groups = 0
+  if weak {
+    for value, count in freq {
+      if count > 1 && proposed.contains(value) {
+        risky_groups += 1
+      }
+    }
+  }
+  { total, blank, placeholders, distinct, peak, weak, risky_groups, }
 }

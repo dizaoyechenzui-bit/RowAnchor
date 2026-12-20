@@ -37,6 +37,10 @@ def exercise(p, c):
     if c.get("append"):
         p.check("#append")
     p.click("#run")
+    if c["kind"]=="empty" and p.is_visible("#weak"):
+        assert not p.is_visible("#save")
+        p.check("#allowWeak")
+        p.click("#proceed")
     assert p.is_visible("#save"), "valid initial inputs rejected"
     if "replacement" in c:
         upload(1,c["replacement"])

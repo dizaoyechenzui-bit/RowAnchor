@@ -54,6 +54,7 @@ pub(all) struct GuardProfile {
   distinct : Int32
   peak : Int32
   weak : Bool
+  risky_groups : Int32
 }
 
 #derive(Eq, @debug.Debug)

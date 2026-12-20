@@ -60,8 +60,11 @@ details label {display:block; margin:12px 0 6px}
 #columns {margin-top:12px; max-height:310px; overflow:auto}
 .column-choice {display:grid; grid-template-columns:minmax(0,1fr) 113px; align-items:center; gap:10px; padding:9px 6px; border-bottom:1px solid var(--edge); margin:0}
 .column-choice>span {min-width:0}
-.column-choice b,.column-choice small,.filename {display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden}
-.column-choice b {font-size:14px; font-weight:600}
+.column-choice small,.filename {display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden}
+.column-choice b {display:block; font-size:14px; font-weight:600; overflow-wrap:anywhere; line-height:1.45}
+.columnIndex {display:block; color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums}
+.charDiff {border-top:1px solid var(--edge); margin:8px 0; padding:10px 0; font-size:13px}
+#evidence .charDiff p {color:var(--ink); white-space:pre-wrap}
 .column-choice small,.filename {color:var(--muted); font-size:12px; font-weight:400}
 .column-choice small.unavailable,#selectionHint.error {color:var(--warm)}
 .column-choice select {width:100%; height:35px; font:inherit; font-weight:500; border:1px solid #bdcdc8; border-radius:5px; background:white; color:inherit; padding:4px 6px; cursor:pointer}
@@ -79,7 +82,8 @@ textarea.dragging {outline:2px dashed var(--accent); outline-offset:-3px; backgr
   .source-choice {width:100%}
   .examples,#personal {width:100%}
   .examples button {flex:1}
-  .column-choice {grid-template-columns:minmax(0,1fr) 108px}
+  #columns {max-height:none}
+  .column-choice {grid-template-columns:minmax(0,1fr); gap:5px}
   #settingsHint {display:block; margin:4px 0 0 14px}
 }
 .primary {width:100%; padding:10px; background:var(--accent); color:white}
@@ -194,3 +198,19 @@ td button:hover {text-decoration-style:solid}
 #metrics .metric {padding:7px 0; font-size:13px; color:var(--ink)}
 #appendNames {color:var(--accent)}
 #metrics .warning,#profileSummary.warning {color:#924405}
+
+#tryTrial {margin-left:auto; color:var(--accent); font-size:13px}
+#trial {margin-top:20px; scroll-margin:16px}
+#trial summary {font-weight:650; cursor:pointer}
+#trial p {max-width:74ch; margin:10px 0}
+#trial select,#trial input[type=file] {max-width:100%; padding:8px; border-radius:6px; border:1px solid var(--edge); font:inherit; color:inherit; background:white}
+#trial label {margin:12px 0 5px}
+#trial label:not(.switch) {display:block}
+#trial .trialAction {background:var(--accent); color:white; margin:8px 0}
+#trialFiles {display:flex; flex-wrap:wrap; gap:8px}
+#trialFiles button,#trialResults p {background:var(--wash); color:var(--accent); padding:10px 14px; border-radius:6px}
+#trialTask,#phase {font-weight:600}
+@media(max-width:560px) {
+  .topline {flex-wrap:wrap; height:auto; padding:12px 0; gap:8px}
+  .offline {width:100%}
+}

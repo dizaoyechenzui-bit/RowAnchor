@@ -1,4 +1,5 @@
-import {headerRisks, visibleName} from './safety.mjs'
+import {trialSet, trialScore, trialCSV} from './trial.mjs'
+import {headerRisks, visibleName, editCSV, difference} from './safety.mjs'
 import {inspect_tables, preview_csv, default_markers} from 'rowanchor:bridge'
 
 const examples = /* EXAMPLES */ null
@@ -81,7 +82,7 @@ function field(key, title) {
   area.wrap = 'off'
   area.spellcheck = false
   area.autocomplete = 'off'
-  // Textareas normalize CRLF. Keep the original file until the user types.
+  // Textareas normalize CRLF. Retain the original line endings across partial edits.
   area.placeholder = '拖入 CSV 文件，或在这里粘贴含表头的 CSV 文本'
   const filename=element('small',block,'')
   filename.className='filename'
@@ -97,13 +98,18 @@ function field(key, title) {
     area.value = pasted
     area.dispatchEvent(new Event('input', {bubbles:true}))
   }
+  area.onbeforeinput = () => {
+    input.range=[area.selectionStart,area.selectionEnd]
+  }
   area.oninput = () => {
-    input.failure = null
-    const normalized = input.original?.includes('\r') || filename.dataset.normalized==='yes'
-    if (normalized) filename.dataset.normalized='yes'
-    input.original = null
+    input.failure=null
+    const source=value(key)
+    const imported=input.original!=null || input.patch!=null
+    input.patch=imported ? editCSV(source,area.value,input.range) : null
+    input.range=null
+    input.original=null
     input.revision++
-    filename.textContent=normalized?'手改可能改变换行符。要保持原格式，请重新读取文件。':''
+    filename.textContent=imported?'已在本页编辑，原文件不变。':''
     filename.title=''
     edited()
     schedulePicker()
@@ -153,7 +159,7 @@ function field(key, title) {
       input.failure=null
       input.original=raw
       area.value=raw
-      delete filename.dataset.normalized
+      input.patch=input.range=null
       filename.textContent=selected.name
       filename.title=selected.name
       input.cached=null
@@ -196,7 +202,7 @@ function policy() {
 }
 function value(key) {
   const input = inputs.get(key)
-  return input.original ?? input.area.value
+  return input.original ?? input.patch ?? input.area.value
 }
 // The configured column names remain exact strings. Delegate CSV parsing to
 // the same MoonBit bridge used for reconciliation, including quoted headers.
@@ -248,7 +254,9 @@ function readHeader(key) {
   if (!header?.length || header.some(name=>!name.trim())) throw new Error(input.title+'有空列名，请补齐表头。')
   const names = new Set(header)
   if (header.length !== names.size) throw new Error(input.title+'有重名的列，请先改成不同的列名。')
-  if (names.size<2 && header[0].includes('\t')) throw new Error('请从表格软件另存为 CSV UTF-8 文件后读取。')
+  if (names.size===1 && /[;；\t]/.test(header[0])) {
+    throw new Error(input.title+'只读到一列，可能使用了分号或制表符。请另存为逗号分隔的 CSV UTF-8 后重新读取。')
+  }
   input.cached = {header,example,names,revision:input.revision}
   return input.cached
 }
@@ -314,6 +322,7 @@ function updatePicker() {
       const row=element('label',list)
       row.className='column-choice'
       const left=element('span',row)
+      element('span',left,'第 '+(i+1)+' 列').className='columnIndex'
       element('b',left,visibleName(name)).title='手填表第 '+(i+1)+' 列 · '+visibleName(name)
       const missing=!live.names.has(name)
       const absent=base && !base.names.has(name)
@@ -357,6 +366,7 @@ function schedulePicker(now=false) {
 function resetInput(input) {
   input.revision++
   input.failure = null
+  input.patch=input.range=null
   input.cached = null
   input.area.value = ''
   input.original = null
@@ -382,9 +392,9 @@ $('personal').onclick=()=>{
   clearExamples()
 }
 $('remap').onclick=()=>{
-  if (!confirm('清空全部列用途和补列设置？表格内容会保留，需重新选择全部用途。')) return
+  if (!confirm('清空全部列用途和补列设置？表格内容和身份占位值会保留，需重新选择全部用途。')) return
   edited()
-  setLayout({keys:[],checks:[],notes:[]})
+  setLayout({keys:[],checks:[],notes:[],guard_placeholders:markers()})
   $('selectionHint').scrollIntoView({block:'nearest'})
 }
 $('advanced').onchange=()=>{edited();switchMode()}
@@ -485,6 +495,20 @@ function explain({i,j,k,name,code}) {
       const td=element('td',tr,absent?'原文件缺列':shown(v))
       if (v!==cell(r.edited,i,field)) td.className='flagged'
     }
+  }
+  const contrasts=[]
+  for (const [label,table,index] of [['新表',r.fresh,j],['原始版',r.base,k]]) {
+    if (!index || !table) continue
+    for (const guard of r.layout.checks) {
+      const diff=difference(cell(r.edited,i,guard),cell(table,index,guard))
+      if (diff) contrasts.push(visibleName(guard)+' · '+label+'与手填表对照。'+diff)
+    }
+  }
+  if (contrasts.length) {
+    const detail=element('div',box)
+    detail.className='charDiff'
+    element('b',detail,'核对字段差异 · 保留原文，未自动合并')
+    for (const text of contrasts) element('p',detail,text)
   }
   if (r.base && (k || code.endsWith('_baseline'))) line('原始版',r.base,k)
   line('手填表',r.edited,i)
@@ -661,14 +685,8 @@ function preflight(r,config) {
   const names=[...r.layout.keys,...r.layout.checks,...r.layout.notes]
   const similar=headerRisks(r.headers,names)
   const extra=r.appended.filter(n=>!approved.has(n))
-  const weak=metrics(r).filter(p=>p.weak)
-  // Do not ask for permission to write when there are no eligible writes.
-  const indices=r.layout.notes.map(n=>r.headers.edited.indexOf(n))
-  let active=0
-  for (let i=1; weak.length && i<r.edited.length && active<5; i++) {
-    if (r.base || indices.some(j=>r.edited[i].fields[j]!=='')) active++
-  }
-  const concern=weak.length && active>=5 && (r.totals.applied || r.codes.includes('missing_note_column'))
+  const weak=metrics(r).filter(p=>p.risky_groups>0)
+  const concern=weak.length>0
   if (!similar.length && !extra.length && !concern) return false
   const confirmations=[]
   const choices=new Map()
@@ -723,7 +741,7 @@ function preflight(r,config) {
   if (concern) {
     const part=section('weak','身份核对值过于集中 · '+r.layout.checks.map(visibleName).join(' + '),
       '相同的批号或日期可能无法识别编号复用。建议增加一项独立、稳定的核对字段。')
-    for (const p of weak) element('p',part,p.text)
+    for (const p of weak) element('p',part,p.text+'。涉及拟写入或可恢复内容的重复组合有 '+p.risky_groups+' 组。')
     consent(part,'allowWeak','已核实这组字段足以区分记录，继续本次核对','已确认重复的核对值')
   }
   const omitted=()=>[...choices].filter(([,choice])=>choice.value==='skip').map(([n])=>n)
@@ -831,7 +849,7 @@ function load(name, scroll = false) {
     input.failure=null
     input.original = example[key]
     input.area.value = example[key]
-    delete input.filename.dataset.normalized
+    input.patch=input.range=null
     input.filename.textContent=''
     input.filename.title=''
     input.cached=null
@@ -859,10 +877,12 @@ for (const button of document.querySelectorAll('[data-tab]')) {
   button.onclick = () => show(button.dataset.tab)
 }
 $('save').onclick = () => {
-  if (!result) return
+  if (result) downloadCSV(names[view],result[view])
+}
+function downloadCSV(filename,contents) {
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([result[view]], {type:'text/csv;charset=utf-8'}))
-  link.download = names[view]
+  link.href = URL.createObjectURL(new Blob([contents], {type:'text/csv;charset=utf-8'}))
+  link.download = filename
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
@@ -874,3 +894,101 @@ new ResizeObserver(() => {
   if (result) $('scrollTip').hidden = $('preview').scrollWidth <= $('preview').parentElement.clientWidth + 1
 }).observe($('preview').parentElement)
 load('travel')
+
+// The comparison has no access to the contents of the workbench. All scoring
+// uses the two hand-authored answer keys, never the solver's current output.
+function setupTrial() {
+  const order=$('order')
+  let records=[]
+  let started,task,method
+  function reset() {
+    records=[]
+    order.selectedIndex=Math.floor(Math.random()*4)
+    $('trialResults').replaceChildren()
+    $('receipt').hidden=$('again').hidden=$('assignment').hidden=true
+    $('trialSetup').hidden=$('startTrial').hidden=false
+    $('startTrial').textContent='开始第一轮计时'
+    $('phase').textContent=''
+  }
+  $('tryTrial').onclick=()=>{
+    $('trial').open=true
+    $('trial').scrollIntoView({block:'start'})
+  }
+  $('toWorkbench').onclick=()=>{
+    $('personal').scrollIntoView({block:'center'})
+    $('personal').focus({preventScroll:true})
+  }
+  $('again').onclick=reset
+  $('startTrial').onclick=()=>{
+    const i=records.length
+    const n=Number(order.value)
+    task=trialSet(((n>>1)^i)?'B':'A')
+    method=((n%2)^i)?'RowAnchor':'常用方法'
+    $('trialSetup').hidden=$('startTrial').hidden=true
+    $('assignment').hidden=false
+    $('trialFiles').replaceChildren()
+    for (const [key,label] of [['base','原始版'],['edited','手填表'],['fresh','新表']]) {
+      element('button',$('trialFiles'),'下载'+label).onclick=()=>
+        downloadCSV(task.code+'-'+label+'.csv',trialCSV(task[key]))
+    }
+    $('phase').textContent='第 '+(i+1)+' / 2 轮 · '+task.code+' · '+method+' · 计时中'
+    $('trialTask').textContent='用「'+task.header[0]+'」定位，用「'+task.header[1]+'」核对身份，带回「'+task.header[2]+'」。'
+    $('toWorkbench').hidden=method!=='RowAnchor'
+    $('trialTip').textContent=method==='RowAnchor'?'回到上方「用自己的表格」，勾选「对比原始版本」。下载合并结果后回到这里。':'请用自己平时的工具处理，导出 CSV UTF-8。'
+    $('trialQuestion').textContent=task.probe+' 的手填内容为什么不能直接写入？'
+    $('cause').value=$('answerFile').value=''
+    $('helped').checked=false
+    $('trialResults').replaceChildren()
+    $('tryTrial').textContent='返回计时任务 ↓'
+    started=performance.now()
+  }
+  function record(score,stop) {
+    $('tryTrial').textContent='双轮对照试用 ↓'
+    const seconds=Math.round((stop-started)/100)/10
+    records.push({task:task.code,method,seconds,helped:$('helped').checked,...score})
+    $('answerFile').value=''
+    $('trialResults').replaceChildren()
+    $('assignment').hidden=true
+    if (records.length===1) {
+      $('phase').textContent='第一轮已记录。两轮完成后一起显示结果。'
+      $('startTrial').textContent='开始第二轮计时'
+      $('startTrial').hidden=false
+    } else {
+      $('phase').textContent='两轮已结束 · 仅反映本次操作，含下载和选文件的时间'
+      for (const x of records) {
+        const summary=x.status==='abandoned'?'未完成':x.status==='structure'?'表头、行序、编号或凭据与新表不符，未评分':
+          '误写 '+x.wrong+' 格，漏改 '+x.missed+' 格，原因判断'+(x.explained?'正确':'有误')
+        element('p',$('trialResults'),x.task+' · '+x.method+' · '+x.seconds+' 秒 · '+(x.helped?'有人协助':'独立操作')+' · '+summary)
+      }
+      $('receipt').hidden=$('again').hidden=false
+    }
+  }
+  $('finishTrial').onclick=async()=>{
+    const file=$('answerFile').files[0]
+    const cause=$('cause').value
+    if (!file || !cause) {
+      $('trialResults').textContent='请先选择原因和本轮合并结果。计时仍在继续。'
+      return
+    }
+    const stop=performance.now()
+    $('abandon').disabled=$('finishTrial').disabled=true
+    try {
+      if (file.size>65536) throw Error()
+      const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
+      const parsed=JSON.parse(preview_csv(text))
+      if (parsed.error || parsed.truncated) throw Error()
+      record(trialScore(task,parsed.rows,cause),stop)
+    } catch {
+      $('trialResults').textContent='无法读取这份试用结果。请选择小于 64 KB 的 UTF-8 CSV。计时仍在继续。'
+    } finally {
+      $('abandon').disabled=$('finishTrial').disabled=false
+    }
+  }
+  $('abandon').onclick=()=>record({status:'abandoned'},performance.now())
+  $('receipt').onclick=()=>downloadCSV('trial.csv',trialCSV([
+    ['round','task','method','seconds','helped','status','wrong','missed','explained'],
+    ...records.map((x,i)=>[i+1,x.task,x.method,x.seconds,x.helped,x.status,x.wrong??'',x.missed??'',x.explained??''])
+  ]))
+  reset()
+}
+setupTrial()

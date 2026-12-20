@@ -16,6 +16,7 @@
         <path d="M7 10h10m-10 8h6M7 26h10m10-16h-4v16h4m-9-12 4 4-4 4" fill="none" stroke="#e1ffa5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>RowAnchor
     </div>
+    <button id="tryTrial">双轮对照试用 ↓</button>
     <span class="offline"><span aria-hidden="true"></span>离线运行 · 文件留在本机</span>
   </div>
 </header>
@@ -150,6 +151,44 @@
       </div>
     </section>
   </div>
+  <details id="trial" class="panel">
+    <summary>双轮对照试用 · 用两种办法完成同类任务</summary>
+    <p class="hint">仅使用这里的合成表。每轮处理 8 条记录，分别用平时的方法和 RowAnchor。试用不会自动读取上方表格。结果只保存在本页，刷新会清空。请先保存手头的工作。</p>
+    <div id="trialSetup">
+      <label for="order">试用顺序</label>
+      <select id="order">
+        <option value="0">A 常用方法 → B RowAnchor</option>
+        <option value="1">A RowAnchor → B 常用方法</option>
+        <option value="2">B 常用方法 → A RowAnchor</option>
+        <option value="3">B RowAnchor → A 常用方法</option>
+      </select>
+    </div>
+    <p id="phase" role="status"></p>
+    <button id="startTrial" class="trialAction">开始第一轮计时</button>
+    <div id="assignment" hidden>
+      <p id="trialTask"></p>
+      <p class="hint">保留新表行序和原有列。仅当编号和凭据相同、手填备注已改且新表仍为原值时，带回手填内容，包括有意清空。双方改得不同就保留新表。请下载三份输入，完成后提交合并结果 CSV。</p>
+      <div id="trialFiles"></div>
+      <p id="trialTip" class="hint"></p>
+      <button id="toWorkbench">跳到「用自己的表格」 ↑</button>
+      <label id="trialQuestion" for="cause"></label>
+      <select id="cause">
+        <option value="">请选择原因</option>
+        <option value="unchanged">人工没有修改</option>
+        <option value="reused">编号被复用，凭据不同</option>
+        <option value="conflict">双方改成不同的值</option>
+        <option value="unsure">无法判断</option>
+      </select>
+      <label for="answerFile">本轮合并结果 · 只选择试用文件</label>
+      <input type="file" accept=".csv" id="answerFile">
+      <label class="switch"><input type="checkbox" id="helped"> 本轮有人协助</label>
+      <button id="finishTrial" class="trialAction">提交并停止计时</button>
+      <button id="abandon">记录未完成</button>
+    </div>
+    <div id="trialResults" aria-live="polite"></div>
+    <button hidden id="receipt" class="trialAction">下载两轮记录 CSV</button>
+    <button hidden id="again">清空试用记录</button>
+  </details>
   <footer><span>RowAnchor · MIT</span><span>MoonBit / UTF-8 CSV</span></footer>
 </main>
 <noscript>请开启 JavaScript 运行本地核对工具。</noscript>
