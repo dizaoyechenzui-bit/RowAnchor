@@ -30,6 +30,7 @@
       <div class="examples" role="group" aria-label="载入示例">
         <button id="travel" aria-pressed="true">出差排班</button>
         <button id="stock" aria-pressed="false">仓库盘点</button>
+        <button id="handover" aria-pressed="false">寄存交接</button>
         <button id="cuts" aria-pressed="false">视频审片</button>
       </div>
       <button id="personal">用自己的表格</button>
@@ -58,7 +59,7 @@
             <summary>身份占位值 <span id="markerCount"></span></summary>
             <label for="markers">不能证明身份的文字，每行一个</label>
             <textarea id="markers" rows="4" spellcheck="false" autocomplete="off"></textarea>
-            <p class="hint">任一核对字段命中即暂停该记录的写入。可增删业务用语。清空列表仍会拦截空白字段。</p>
+            <p class="hint">任一核对字段命中即暂停该记录的写入。占位词识别兼容全角英文和符号，实际身份仍逐字核对。可增删业务用语。清空列表仍会拦截空白字段。</p>
             <button type="button" id="defaults">恢复默认值</button>
           </details>
           <div class="notice caution" id="lost" hidden>
@@ -111,6 +112,12 @@
           <button data-jump="unchanged"><span>无需更改 ↗</span><b id="unchanged"></b></button>
           <button data-jump="review"><span>待核对 ↗</span><b id="review"></b></button>
         </div>
+        <details id="impact" hidden>
+          <summary id="impactTitle"></summary>
+          <p class="hint">用同一份手填表和新表，分别计算只补空格和对比原始版的结果。这里只列值会不同的格子。点击核实原文。</p>
+          <div id="impactItems"></div>
+          <button id="moreImpact">再看 10 格</button>
+        </details>
         <div id="decisionSummary" class="notice" hidden></div>
         <details id="profile"><summary>身份字段检查 <span id="profileSummary"></span></summary>
           <div id="metrics"></div>
@@ -188,6 +195,14 @@
     <div id="trialResults" aria-live="polite"></div>
     <button hidden id="receipt" class="trialAction">下载两轮记录 CSV</button>
     <button hidden id="again">清空试用记录</button>
+    <details id="pool">
+      <summary>汇总多份双轮记录</summary>
+      <p class="hint">每人选一份 trial.csv，最多 200 份。仅在本地计算，不导入姓名或表格原文。重复记录、格式异常或成绩不一致时停止汇总。</p>
+      <label for="receipts">选择记录</label>
+      <input type="file" id="receipts" multiple accept=".csv">
+      <button id="forget">清空汇总</button>
+      <div id="summary" aria-live="polite"></div>
+    </details>
   </details>
   <footer><span>RowAnchor · MIT</span><span>MoonBit / UTF-8 CSV</span></footer>
 </main>

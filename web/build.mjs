@@ -15,6 +15,7 @@ const moduleURL = 'data:text/javascript;base64,' + Buffer.from(bridge).toString(
 const cases = JSON.stringify({
   travel: example('travel'),
   stock: example('stock', true),
+  handover: example('handover', true),
   cuts: example('cuts')
 })
   .replaceAll('<', '\\u003c')

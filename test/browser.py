@@ -67,7 +67,18 @@ def check(browser, folder):
     click("[data-jump=review]")
     click("#preview td button")
     assert all(v in text("#evidence") for v in ("待上架", "移至冷库", "已出库", "C5"))
+    click("#handover")
+    assert totals()==[2,1,2]
+    assert "3 格" in text("#impactTitle")
+    assert page.locator("#impactItems button").count()==3
+    page.locator("#impactItems button").first.click()
+    assert "主动清空" in text("#evidence")
+    assert [r[-1] for r in download("refreshed.csv")[1:]]==["","延至周五","","请勿倒置",""]
+    click("[data-tab=review]")
+    assert "␠" not in text("#preview thead")
+    assert "已完成" in page.locator("#selectionHint").text_content()
     click("#cuts")
+    assert page.is_hidden("#impact")
     assert totals() == [4, 0, 4] and not page.is_checked("#three")
     assert "S02" in text("#sampleNote")
     rows = download("refreshed.csv")
@@ -308,6 +319,22 @@ def check(browser, folder):
     assert len(download("audit.csv"))==122
     click("[data-tab=review]")
     assert len(download("review.csv"))==1
+    click("#personal")
+    page.fill("#edited",title+"1,Ｎ／Ａ,危险")
+    page.fill("#fresh",title+"1,Ｎ／Ａ,")
+    click("#run")
+    set_roles("keys","checks","notes")
+    click("#run")
+    assert totals()==[0,0,1] and download("refreshed.csv")[1][-1]==""
+    page.fill("#edited",title+"1,南厅,归还\n2,南厅,")
+    page.fill("#fresh",title+"1,南厅,\n2,南厅,")
+    click("#run")
+    assert page.is_visible("#weak") and page.is_hidden("#save")
+    click("#allowWeak")
+    click("#proceed")
+    assert totals()==[1,1,0]
+    click("#run")
+    assert not page.is_checked("#allowWeak")
     # Mixed confirmations, canceled preview, opt-out and audit scope.
     click("#personal")
     page.set_viewport_size({"width":390,"height":844})
@@ -418,7 +445,18 @@ def check(browser, folder):
         page.select_option("#cause",reason)
         page.set_input_files("#answerFile",dict(name="anon.csv",mimeType="text/csv",buffer=answer))
         click("#finishTrial")
-    receipt=list(csv.reader(io.StringIO(trial_download(page.locator("#receipt")).decode())))
+    raw_receipt=trial_download(page.locator("#receipt"))
+    receipt=list(csv.reader(io.StringIO(raw_receipt.decode())))
+    click("#pool summary")
+    upload=dict(name="trial.csv",mimeType="text/csv",buffer=raw_receipt)
+    page.set_input_files("#receipts",upload)
+    page.get_by_text("不比较耗时",exact=False).wait_for()
+    assert "独立全对 1/1" in text("#summary") and "漏改 3 格" in text("#summary")
+    page.set_input_files("#receipts",[upload,upload])
+    page.get_by_text("与前面的记录重复",exact=False).wait_for()
+    assert "独立全对" not in text("#summary")
+    click("#forget")
+    assert not text("#summary")
     assert receipt[1][5:]==["pass","0","0","true"]
     assert receipt[2][5:]==["incomplete","0","3","true"]
     assert all(word not in str(receipt) for word in ("anon.csv","按铃","转寄"))

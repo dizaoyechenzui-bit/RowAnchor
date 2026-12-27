@@ -1,10 +1,11 @@
 import {trialSet, trialScore, trialCSV} from './trial.mjs'
 import {headerRisks, visibleName, editCSV, difference} from './safety.mjs'
-import {inspect_tables, preview_csv, default_markers} from 'rowanchor:bridge'
+import {inspect_tables, preview_csv, default_markers, summarize_trials} from 'rowanchor:bridge'
 
 const examples = /* EXAMPLES */ null
 const exampleNotes = {
   travel: '东区 007 的行程没变，集合地点跟到新位置。西区 007 换了行程，旧备注不会带过去。',
+  handover: '柜号 08 主动清空，11 改期，17 保留新表的删除。14 双方都改过，22 换了寄存单，后两笔需要复核。',
   stock: 'A1 的备注被主动清空。C5 的两次修改不同，保留新表的“已出库”。',
   cuts: '新表缺少审片列，已补上“修改意见”和“复核人”。S02 更换了素材版本，S04 被删，旧意见都留待核对。'
 }
@@ -41,12 +42,16 @@ function element(tag, parent, text) {
   return node
 }
 function invalidate(message = '输入已更新。点击「核对备注」查看新结果。', error = false) {
+  if (result && !$('advanced').checked) $('selectionHint').textContent='输入已更新，请重新核对。'
   result = null
   $('risk').hidden=true
   $('proceed').onclick=null
   $('checks').onchange=null
   $('checks').replaceChildren()
   $('metrics').replaceChildren()
+  $('impact').hidden=true
+  $('impactItems').replaceChildren()
+  $('moreImpact').onclick=null
   $('decisionSummary').textContent=''
   $('results').hidden = true
   $('preview').replaceChildren()
@@ -458,6 +463,34 @@ function prepareRows() {
     return decision
   })
 }
+function showImpact(r) {
+  const box=$('impact')
+  box.hidden=!r.base
+  if (!r.base) return
+  const list=$('impactItems')
+  const n=r.impact.length
+  box.open=n>0 && n<=5 && $('handover').getAttribute('aria-pressed')==='true'
+  $('impactTitle').textContent=n ? '对比原始版后，'+n+' 格结果不同' : '与两表补空相比，输出值相同'
+  let at=0
+  function more() {
+    const end=Math.min(at+10,n)
+    while (at<end) {
+      const delta=r.impact[at++]
+      const d=r.log[delta.decision_index]
+      const {i,j,name}=d
+      const before=cell(delta.two_way==='applied'?r.edited:r.fresh,delta.two_way==='applied'?i:j,name)
+      const after=r.rows[j][r.rows[0].indexOf(name)]
+      const button=element('button',list)
+      element('strong',button,keyOf(i)+' · '+visibleName(name))
+      element('span',button,'两表 '+shown(before))
+      element('span',button,'三表 '+shown(after))
+      button.onclick=()=>explain(d)
+    }
+    $('moreImpact').hidden=at===n
+  }
+  $('moreImpact').onclick=more
+  more()
+}
 function keyOf(i) {
   const keys=result.layout.keys
   return keys.map(name=>(keys.length>1?visibleName(name)+'＝':'')+shown(cell(result.edited,i,name))).join(' · ')
@@ -569,7 +602,7 @@ function render() {
   grid.replaceChildren()
   const header=element('tr',element('thead',grid))
   const columns=csv?r.rows[0]:['定位记录','手填列','手填 → 新表行','判定 · 点开对照']
-  for (const name of columns) element('th',header,visibleName(name)).scope='col'
+  for (const name of columns) element('th',header,csv ? visibleName(name) : name).scope='col'
   const body=element('tbody',grid)
   const start=page*pageSize
   const end=Math.min(start+pageSize,items.length)
@@ -686,7 +719,7 @@ function preflight(r,config) {
   const similar=headerRisks(r.headers,names)
   const extra=r.appended.filter(n=>!approved.has(n))
   const weak=metrics(r).filter(p=>p.risky_groups>0)
-  const concern=weak.length>0
+  const concern=r.safety.confirm_identity
   if (!similar.length && !extra.length && !concern) return false
   const confirmations=[]
   const choices=new Map()
@@ -761,6 +794,7 @@ function preflight(r,config) {
     spec.notes=spec.notes.filter(n=>!skip.includes(n))
     run(true,false,{config:JSON.stringify(spec),omitted:skip,confirmed:confirmations.map(x=>x.summary)})
   }
+  if (!$('advanced').checked) $('selectionHint').textContent='请先在核对结果中确认风险，或调整列名设置。'
   panel.hidden=false
   panel.focus({preventScroll:true})
   panel.scrollIntoView({block:'nearest'})
@@ -825,10 +859,15 @@ function run(scroll = false, restoring = false, preserved = null) {
     } else {
       if (!restoring && !preserved && preflight(report,config)) return
       result = report
+      if (!$('advanced').checked) {
+        $('selectionHint').textContent='已完成本次核对。修改表格或列名设置后请重新核对。'
+        $('selectionHint').classList.remove('error')
+      }
       approved=new Set(report.appended)
       const review=preserved || {config,omitted:[],confirmed:[]}
       showProfile(report,review)
       prepareRows()
+      showImpact(report)
       summaries(restoring,!restoring && JSON.parse(config).restore_missing_notes===true,review)
       for (const [key,n] of Object.entries(report.totals)) $(key).textContent = String(n)
       show('csv')
@@ -992,3 +1031,38 @@ function setupTrial() {
   reset()
 }
 setupTrial()
+
+// Only anonymous receipts enter this analysis. Discard stale async reads.
+let batch=0
+$('forget').onclick=()=>{
+  batch++
+  $('receipts').value=''
+  $('summary').replaceChildren()
+}
+$('receipts').onchange=async()=>{
+  const id=++batch, box=$('summary')
+  const files=Array.from($('receipts').files)
+  box.replaceChildren()
+  if (!files.length) return
+  if (files.length>200 || files.some(f=>f.size>4096)) {
+    box.textContent='请选择最多 200 份记录，每份不超过 4 KB。'
+    return
+  }
+  try {
+    const data=await Promise.all(files.map(async f=>new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer())))
+    if (id!==batch) return
+    const stats=JSON.parse(summarize_trials(JSON.stringify(data)))
+    if (stats.error) {
+      box.textContent='第 '+stats.error.line+' 份'+(stats.error.message==='duplicate'?'与前面的记录重复':'格式或分数不一致')+'，请核实后重新选择。'
+      return
+    }
+    for (const [label,item] of [['常用方法',stats.usual],['RowAnchor',stats.tool]]) {
+      element('p',box,label+' · 独立全对 '+item.independent+'/'+stats.pairs+'，有人协助 '+item.helped+'，未完成 '+item.abandoned+'，结构有误 '+item.structure+'。可评分 '+item.scored+' 轮中，误写 '+item.wrong+' 格，漏改 '+item.missed+' 格，原因答对 '+item.explained+' 轮。')
+    }
+    const gap=stats.median
+    element('strong',box,!stats.timed?'没有两轮都独立全对的记录，不比较耗时。':
+      '仅比较两轮都独立全对的 '+stats.timed+' 组。常用方法用时减去 RowAnchor 用时，差值中位数为 '+gap.toFixed(1)+' 秒。')
+  } catch {
+    if (id===batch) box.textContent='无法读取，请重新选择试用页导出的 UTF-8 CSV。'
+  }
+}
