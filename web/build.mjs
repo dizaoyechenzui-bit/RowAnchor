@@ -58,10 +58,14 @@ if (verify || comparePlatform || process.argv.includes('--snapshot')) {
     const [published, a] = separate(readFileSync(file,'utf8'))
     const [rebuilt, b] = separate(snapshot)
     if (published !== rebuilt) throw Error('Offline page differs outside the generated module')
-    const lines = a.split('\n'), other = b.split('\n')
-    const first = lines.findIndex((line,i)=>line!==other[i])
-    console.log('Generated module lengths:',a.length,b.length,'first differing line:',first+1)
-    if (first>=0) console.log('Release vs host:',lines[first].slice(0,120),other[first]?.slice(0,120))
+    // rc3 on Windows prints powers as 1e+012; Linux prints 1e+12.
+    // Accept only this spelling change inside numeric literals of these
+    // two generated core tables. Never rewrite user strings or shipped JS.
+    const powers = source => source.replace(
+      /^var _M0FPC(?:28internal7strconv5table|14json12pow10__table) = \[[0-9e+., ]+\];$/gm,
+      line => line.replace(/\b1e\+0(\d\d)\b/g,'1e+$1'))
+    if (powers(a) !== powers(b)) throw Error('Generated JS differs beyond core exponent spelling')
+    console.log('Verified offline HTML and compiled JS. Host length delta:',a.length-b.length)
   } else if (verify) {
     if (readFileSync(file,'utf8') !== snapshot) {
       throw Error('Snapshot differs. Check SDK version, then run npm run snapshot and inspect the diff.')

@@ -160,7 +160,7 @@ node rowanchor.mjs --layout examples/cuts/layout.json --edited examples/cuts/edi
 
 ## 验证
 
-GitHub Actions 固定编译器版本，先执行 `moon fmt --check`、`moon check --target all --deny-warn` 和 `moon package --list`。Windows 发布环境通过 `npm run verify` 逐字节校验整个离线页。Linux 逐字节比较内嵌编译模块之外的 HTML 和声明，并在浏览器分别运行仓库页与 Linux 重建页。Linux 在四个目标执行调试和发布测试，检查浏览器操作和实际下载。编译器变动可能造成字节级差异，精确版本与安装参数见[工作流](.github/workflows/verify.yml)。
+GitHub Actions 固定编译器版本，先执行 `moon fmt --check`、`moon check --target all --deny-warn` 和 `moon package --list`。Windows 发布环境通过 `npm run verify` 逐字节校验整个离线页。Linux 校验整个页面及编译模块，只允许核心库两个数值表的指数前导零写法不同，并在浏览器分别运行仓库页与 Linux 重建页。Linux 在四个目标执行调试和发布测试，检查浏览器操作和实际下载。编译器变动可能造成字节级差异，精确版本与安装参数见[工作流](.github/workflows/verify.yml)。
 
 ```sh
 npm test
