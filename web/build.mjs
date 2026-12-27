@@ -34,7 +34,8 @@ console.log('Open dist/RowAnchor.html in a modern browser. No server required.')
 // Only release snapshots are checked in. Include the notices from the SDK
 // actually used to compile this copy of the MoonBit runtime and standard library.
 const verify = process.argv.includes('--verify')
-if (verify || process.argv.includes('--snapshot')) {
+const comparePlatform = process.argv.includes('--compare-platform')
+if (verify || comparePlatform || process.argv.includes('--snapshot')) {
   const core = join(process.env.MOON_HOME || join(homedir(), '.moon'), 'lib', 'core')
   const notices = [
     read('../LICENSE'), 'MoonBit core',
@@ -46,7 +47,22 @@ if (verify || process.argv.includes('--snapshot')) {
   const snapshot = html.replace('</main>', () => legal + '\n</main>')
   const folder = new URL('../demo/', import.meta.url)
   const file = new URL('RowAnchor.html', folder)
-  if (verify) {
+  if (comparePlatform) {
+    // Windows must reproduce the entire release. On another compiler host,
+    // isolate the generated JS and compare every other byte, including notices.
+    const separate = text => {
+      const modules = [...text.matchAll(/data:text\/javascript;base64,([A-Za-z0-9+/=]+)/g)]
+      if (modules.length !== 1) throw Error('Expected exactly one MoonBit module')
+      return [text.replace(modules[0][0],''), Buffer.from(modules[0][1],'base64').toString('utf8')]
+    }
+    const [published, a] = separate(readFileSync(file,'utf8'))
+    const [rebuilt, b] = separate(snapshot)
+    if (published !== rebuilt) throw Error('Offline page differs outside the generated module')
+    const lines = a.split('\n'), other = b.split('\n')
+    const first = lines.findIndex((line,i)=>line!==other[i])
+    console.log('Generated module lengths:',a.length,b.length,'first differing line:',first+1)
+    if (first>=0) console.log('Release vs host:',lines[first].slice(0,120),other[first]?.slice(0,120))
+  } else if (verify) {
     if (readFileSync(file,'utf8') !== snapshot) {
       throw Error('Snapshot differs. Check SDK version, then run npm run snapshot and inspect the diff.')
     }

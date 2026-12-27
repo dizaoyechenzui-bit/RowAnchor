@@ -7,6 +7,28 @@ on:
 permissions:
   contents: read
 jobs:
+  release-bytes:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install pinned Windows release toolchain
+        shell: pwsh
+        run: |
+          $env:MOONBIT_INSTALL_VERSION = "1.0.0-rc3+59b6157b9"
+          $installer = Join-Path $env:RUNNER_TEMP "moon-install.ps1"
+          Invoke-WebRequest https://cli.moonbitlang.com/install/powershell.ps1 -OutFile $installer
+          & $installer
+          "$HOME\.moon\bin" >> $env:GITHUB_PATH
+      - name: Verify published HTML byte for byte
+        run: |
+          moon version --all
+          npm run verify
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -32,8 +54,10 @@ jobs:
           moon fmt --check
           moon check --target all --deny-warn
           moon package --list
-      - name: Build JS and verify the checked-in offline release
-        run: npm run verify
+      - name: Compare Linux rebuild with Windows release
+        run: |
+          npm run build
+          node web/build.mjs --compare-platform
       - name: Test library, CLI and formula model
         run: |
           npm test
