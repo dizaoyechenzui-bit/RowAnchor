@@ -128,3 +128,29 @@ test('require explicit consent for confusable names and allow only named additio
   assert.deepEqual(JSON.parse(ok.stderr).appended,['Memo'])
   assert.match(readFileSync(join(out,'refreshed.csv'),'utf8'),/"protected","transfer"/)
 })
+
+test('weak writes require explicit approval, including small batches', t => {
+  for(const count of [2,3,4,5,30]){
+    const {args,invoke,dir,out}=run(t)
+    const rows=Array.from({length:count},(_,i)=>i+',same,')
+    for(const [k,v] of Object.entries({
+      layout:JSON.stringify({keys:['id'],checks:['tag'],notes:['memo']}),
+      edited:'id,tag,memo\n'+rows.map(x=>x+'draft').join('\n'),
+      fresh:'id,tag,memo\n'+rows.join('\n')
+    })){
+      args[k]=join(dir,k)
+      writeFileSync(args[k],v)
+    }
+    args.profile=true
+    const stop=invoke()
+    assert.equal(stop.status,4)
+    assert.equal(stop.stdout,'')
+    assert.deepEqual(JSON.parse(stop.stderr).safety.affected_tables,['edited','fresh'])
+    assert.ok(!existsSync(out))
+    delete args.profile
+    args['allow-weak-identity']=true
+    const ok=invoke()
+    assert.equal(ok.status,0,ok.stderr)
+    assert.equal(JSON.parse(ok.stdout).applied,count)
+  }
+})

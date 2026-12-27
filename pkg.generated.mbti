@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dizaoyechenzui-bit/rowanchor"
 
 import {
@@ -17,13 +17,23 @@ pub fn encode_csv(Array[Array[String]]) -> String
 
 pub fn rebase(Array[Entry], Array[Entry], Array[Entry], guard_placeholders? : Array[String]) -> Plan
 
-pub fn refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool, restore_missing_notes? : Bool, guard_placeholders? : Array[String]) -> Result[Report, Problem]
+pub fn refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool, restore_missing_notes? : Bool, guard_placeholders? : Array[String], allow_weak_identity? : Bool) -> Result[Report, Problem]
 
-pub fn trace_refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool, restore_missing_notes? : Bool, guard_placeholders? : Array[String]) -> Result[Trace, Problem]
+pub fn trace_refresh(String, String, Layout, baseline? : String, append_missing_notes? : Bool, restore_missing_notes? : Bool, guard_placeholders? : Array[String], compare_baseline? : Bool) -> Result[Trace, Problem]
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct BaselineEffect {
+  decision_index : Int32
+  source_line : Int32
+  target_line : Int32
+  column : String
+  two_way : String
+  three_way : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Change {
   column : String
@@ -88,6 +98,15 @@ pub(all) struct Report {
 pub fn Report::audit_csv(Self, review_only? : Bool) -> String
 pub fn Report::totals(Self) -> Totals
 
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct SafetyCheck {
+  confirm_identity : Bool
+  affected_tables : Array[String]
+  proposed : Int32
+  recoverable : Int32
+  review : Int32
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Status {
   Applied
@@ -118,6 +137,7 @@ pub(all) struct Totals {
 }
 
 pub(all) struct Trace {
+  impact : Array[BaselineEffect]
   profiles : Map[String, GuardProfile]
   appended : Array[String]
   edited : Array[Record]
@@ -128,6 +148,8 @@ pub(all) struct Trace {
   output : Array[Array[String]]
   report : Report
 }
+pub fn Trace::release(Self, allow_weak_identity? : Bool) -> Result[Report, Problem]
+pub fn Trace::safety(Self) -> SafetyCheck
 
 // Type aliases
 

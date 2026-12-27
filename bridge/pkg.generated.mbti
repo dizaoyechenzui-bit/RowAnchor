@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dizaoyechenzui-bit/rowanchor/bridge"
 
 // Values
@@ -11,6 +11,8 @@ pub fn default_markers() -> String
 pub fn inspect_tables(String, String, String, Bool, String) -> String
 
 pub fn preview_csv(String) -> String
+
+pub fn summarize_trials(String) -> String
 
 // Errors
 

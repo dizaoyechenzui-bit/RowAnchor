@@ -123,6 +123,7 @@ fn sheet(
 /// Local diagnostic data. Contains private values and must not be used
 /// in place of the redacted audit export. Indices include the header at 0.
 pub(all) struct Trace {
+  impact : Array[BaselineEffect]
   profiles : Map[String, GuardProfile]
   appended : Array[String]
   edited : Array[Record]
@@ -146,8 +147,9 @@ pub fn refresh(
   append_missing_notes~ : Bool = false,
   restore_missing_notes~ : Bool = false,
   guard_placeholders? : Array[String],
+  allow_weak_identity~ : Bool = false,
 ) -> Result[Report, Problem] {
-  trace_refresh(
+  let preview = trace_refresh(
     edited,
     fresh,
     layout,
@@ -155,7 +157,11 @@ pub fn refresh(
     append_missing_notes~,
     restore_missing_notes~,
     guard_placeholders?,
-  ).map(trace => trace.report)
+  )
+  match preview {
+    Err(e) => Err(e)
+    Ok(t) => t.release(allow_weak_identity~)
+  }
 }
 
 ///|
@@ -168,7 +174,11 @@ pub fn trace_refresh(
   append_missing_notes~ : Bool = false,
   restore_missing_notes~ : Bool = false,
   guard_placeholders? : Array[String],
+  compare_baseline~ : Bool = false,
 ) -> Result[Trace, Problem] {
+  if compare_baseline && baseline is None {
+    return Err({ line: 0, message: "compare_baseline requires baseline", })
+  }
   if restore_missing_notes && (!append_missing_notes || baseline is None) {
     return Err({
       line: 0,
@@ -202,6 +212,14 @@ pub fn trace_refresh(
   let old = original.map(index)
   let proposed : Map[String, Bool] = Map([])
   let links = src.ids.mapi((i, _) => align(left, right, old, i))
+  // Optional counterfactual uses the same parsed tables and the same
+  // decision engine. A missing or conflicting baseline must not contaminate it.
+  let pairs = if compare_baseline {
+    src.ids.mapi((i, _) => align(left, right, None, i))
+  } else {
+    []
+  }
+  let impact = []
   let appended = []
   for name in layout.notes {
     let a = src.columns[name]
@@ -233,6 +251,27 @@ pub fn trace_refresh(
           two_way=original is None,
         )
       }
+      if compare_baseline && link.target is Some(j) {
+        let two = resolve_cell(
+          pairs[i],
+          note,
+          t => dst.records[t + 1].fields[b],
+          _ => "",
+          two_way=true,
+        )
+        // A new decision code alone is not a changed cell. Compare values.
+        let live = dst.records[j + 1].fields[b]
+        if (two == Applied) != (status == Applied) && note != live {
+          impact.push(BaselineEffect::{
+            decision_index: changes.length(),
+            source_line: record.line,
+            target_line: dst.records[j + 1].line,
+            column: name,
+            two_way: two.code(),
+            three_way: status.code(),
+          })
+        }
+      }
       if status == Applied || status == MissingNoteColumn {
         proposed[left.witnesses[i]] = true
       }
@@ -256,6 +295,7 @@ pub fn trace_refresh(
   }
   Ok({
     profiles,
+    impact,
     appended,
     edited: src.records,
     fresh: dst.records,

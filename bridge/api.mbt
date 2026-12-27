@@ -64,6 +64,7 @@ fn execute(
       append_missing_notes~,
       restore_missing_notes~,
       guard_placeholders?,
+      compare_baseline=detail && baseline is Some(_),
     ) {
     Err(e) => error_json(e.line, e.message)
     Ok(trace) => {
@@ -78,6 +79,7 @@ fn execute(
       let out : Json = {
         "headers": @json.to_json(headers),
         "profiles": @json.to_json(trace.profiles),
+        "safety": @json.to_json(trace.safety()),
         "appended": @json.to_json(trace.appended),
         "csv": @json.to_json(report.csv),
         "review": @json.to_json(report.audit_csv()),
@@ -85,6 +87,7 @@ fn execute(
         "totals": @json.to_json(report.totals()),
       }
       if detail && out is Object(payload) {
+        payload["impact"] = @json.to_json(trace.impact)
         payload["edited"] = @json.to_json(trace.edited)
         payload["fresh"] = @json.to_json(trace.fresh)
         payload["base"] = trace.baseline.map_or(null, b => @json.to_json(b))

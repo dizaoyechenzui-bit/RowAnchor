@@ -4,7 +4,7 @@
 pub fn default_placeholders() -> Array[String] {
   [
     "未建档", "未登记", "未知", "暂无", "待定", "不详", "未填写",
-    "待补充", "不适用", "N/A", "N.A.", "NULL", "UNKNOWN", "TBD",
+    "待分配", "待补充", "不适用", "N/A", "N.A.", "NULL", "UNKNOWN", "TBD",
   ]
 }
 
@@ -12,7 +12,11 @@ pub fn default_placeholders() -> Array[String] {
 fn marker_key(value : String) -> String {
   let b = StringBuilder()
   for ch in value {
-    if ch.is_whitespace() || !blank_identity_char(ch) {
+    // Fold full-width ASCII only for placeholder detection. Never fold
+    // real IDs, witnesses, column names or notes in an equality check.
+    if ch.to_int() >= 0xff01 && ch.to_int() <= 0xff5e {
+      b.write_char((ch.to_int() - 0xfee0).to_char().unwrap())
+    } else if ch.is_whitespace() || !blank_identity_char(ch) {
       b.write_char(ch)
     }
   }
@@ -67,7 +71,8 @@ fn profile(index : Index, proposed : Map[String, Bool]) -> GuardProfile {
   let total = index.witnesses.length()
   let valid = total - blank - placeholders
   let distinct = freq.length()
-  let weak = valid >= 5 && (peak * 5 >= valid * 4 || distinct * 5 <= valid)
+  let weak = (valid >= 2 && distinct == 1) ||
+    (valid >= 5 && (peak * 5 >= valid * 4 || distinct * 5 <= valid))
   // Count only repeated check tuples involved in proposed or recoverable
   // writes. An unrelated cluster of empty rows must not hold up a unique one.
   let mut risky_groups = 0
